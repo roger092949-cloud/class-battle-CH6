@@ -1,0 +1,2557 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>水球大賽</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --font-main: 'Noto Sans TC', 'Inter', system-ui, -apple-system, sans-serif;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      min-height: 100dvh;
+      font-family: var(--font-main);
+      background: #0f2942;
+      color: #f8fafc;
+      overflow-x: hidden;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: pan-y;
+    }
+    .game-shell {
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      padding-top: calc(var(--safe-top) + 6px);
+      padding-bottom: calc(var(--safe-bottom) + 24px);
+      padding-left: 8px;
+      padding-right: 8px;
+      gap: 8px;
+      touch-action: pan-y;
+      background: radial-gradient(circle at top, #1d4ed8 0%, #0f2942 58%, #071626 100%);
+    }
+    @media (min-width: 640px) {
+      .game-shell {
+        padding: 12px 12px 24px;
+        gap: 10px;
+      }
+    }
+    .canvas-wrap {
+      position: relative;
+      width: 100%;
+      max-width: 1280px;
+      margin: 0 auto;
+      aspect-ratio: 16 / 9;
+      min-height: 260px;
+      max-height: 70dvh;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5), 0 0 0 1.5px rgba(255, 255, 255, 0.16);
+      background: #87ceeb;
+    }
+    @media (min-width: 768px) {
+      .canvas-wrap {
+        border-radius: 18px;
+      }
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: pan-y;
+      cursor: crosshair;
+    }
+    .btn-3d {
+      min-height: 44px;
+      touch-action: manipulation;
+      transition: transform 0.1s ease, box-shadow 0.1s ease, filter 0.1s ease;
+    }
+    .btn-3d:active:not(:disabled) {
+      transform: translateY(2px) scale(0.98);
+    }
+    .size-btn {
+      min-height: 36px;
+      touch-action: manipulation;
+    }
+    .glass-panel {
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+    }
+    .toast-anim {
+      animation: toastPop 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @keyframes toastPop {
+      from { opacity: 0; transform: translate(-50%, -10px) scale(0.95); }
+      to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+    }
+    .bell-ready {
+      animation: bellPulse 1.35s ease-in-out infinite;
+    }
+    @keyframes bellPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.75); transform: scale(1); }
+      50% { box-shadow: 0 0 0 7px rgba(251, 191, 36, 0); transform: scale(1.04); }
+    }
+    .modal-scroll {
+      max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 24px);
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
+      touch-action: pan-y;
+    }
+    .overlay-modal.hidden {
+      display: none !important;
+      pointer-events: none !important;
+    }
+    /* Quiz card styling */
+    .exam-sheet {
+      background: #fffef9;
+      color: #0f172a;
+      border: 2px solid #cbd5e1;
+      border-radius: 18px;
+      box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.05);
+    }
+  </style>
+</head>
+<body>
+  <div class="game-shell">
+    <!-- Top Compact Status Bar -->
+    <header class="w-full max-w-[1280px] mx-auto glass-panel rounded-2xl px-2.5 py-1.5 sm:px-4 sm:py-2 flex flex-wrap items-center justify-between gap-1.5 shrink-0">
+      <div class="flex items-center gap-1.5 min-w-0">
+        <span class="text-xl sm:text-2xl" aria-hidden="true">🐉</span>
+        <div class="truncate">
+          <h1 class="text-sm sm:text-lg font-black tracking-wide text-white leading-tight truncate">
+            水球大賽
+          </h1>
+          <p class="text-[11px] text-sky-200/80 hidden lg:block">
+            小水球 1分｜答題拿 中水球 80分 / 大水球 200分
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 flex-wrap justify-end">
+        <div id="netStatusBadge" class="flex items-center gap-1 bg-slate-900/85 border border-emerald-400/40 rounded-xl px-2 py-1 text-[11px] font-bold text-emerald-300">
+          <span>●</span>
+          <span id="netStatusText">同機</span>
+        </div>
+
+        <div class="flex items-center gap-1.5 bg-slate-900/85 border border-sky-300/40 rounded-xl px-2 py-1">
+          <span class="text-[10px] sm:text-xs text-sky-200 font-bold">時</span>
+          <span id="gameTimerDisplay" class="font-mono text-sm sm:text-lg font-extrabold text-sky-300">08:00</span>
+          <button
+            type="button"
+            id="refereeBellBtn"
+            class="bell-ready !min-h-[30px] flex items-center gap-1 bg-gradient-to-r from-amber-400 to-yellow-300 hover:brightness-105 text-slate-950 font-black text-[11px] sm:text-xs px-2 py-0.5 rounded-lg shadow cursor-pointer"
+            title="由裁判指揮人按鈴，正式開始倒數"
+          >
+            <span aria-hidden="true">🔔</span>
+            <span id="refereeBellLabel">裁判開始鈴</span>
+          </button>
+        </div>
+
+        <div class="flex items-center gap-1 bg-slate-900/85 border border-amber-300/40 rounded-xl px-2 py-1">
+          <span class="text-[10px] sm:text-xs text-amber-200 font-bold">比</span>
+          <span id="targetScoreDisplay" class="font-mono text-sm sm:text-lg font-extrabold text-amber-300">限時</span>
+          <div class="hidden md:flex items-center gap-1 ml-1">
+            <div class="w-12 h-2 bg-slate-700 rounded-full overflow-hidden flex">
+              <div id="blueRaceBar" class="h-full bg-blue-400 transition-all duration-200" style="width: 50%"></div>
+            </div>
+            <span class="text-[10px] text-slate-300">VS</span>
+            <div class="w-12 h-2 bg-slate-700 rounded-full overflow-hidden flex justify-end">
+              <div id="greenRaceBar" class="h-full bg-emerald-400 transition-all duration-200" style="width: 50%"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1 bg-slate-900/85 border border-white/15 rounded-xl px-2 py-1">
+          <span class="text-[10px] sm:text-xs text-emerald-200">補</span>
+          <div class="w-10 sm:w-16 h-2 bg-slate-700 rounded-full overflow-hidden">
+            <div id="restockBar" class="h-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all duration-200" style="width: 100%"></div>
+          </div>
+          <span id="restockSec" class="font-mono text-[11px] text-emerald-300 w-5 text-right">20s</span>
+        </div>
+
+        <button id="pauseBtn" class="btn-3d !min-h-[36px] bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs px-2.5 py-1 rounded-xl shadow">
+          暫停
+        </button>
+        <button id="restartBtn" class="btn-3d !min-h-[36px] bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs px-2.5 py-1 rounded-xl shadow">
+          重開
+        </button>
+        <button id="soundBtn" class="btn-3d !min-h-[36px] bg-slate-800 hover:bg-slate-700 border border-white/20 text-white text-xs px-2 py-1 rounded-xl" title="切換音效">
+          🔊
+        </button>
+        <button id="drawerToggleBtn" class="btn-3d !min-h-[36px] bg-indigo-500 hover:bg-indigo-400 text-white font-bold text-xs px-2.5 py-1 rounded-xl shadow" aria-expanded="false">
+          工具
+        </button>
+        <button id="syncModeBtn" class="btn-3d !min-h-[36px] bg-slate-800 hover:bg-slate-700 border border-emerald-400/50 text-emerald-200 font-bold text-xs px-2.5 py-1 rounded-xl shadow" title="切換連線同步 / 雙人同機">
+          🌐 連線同步
+        </button>
+      </div>
+    </header>
+
+    <!-- Collapsible Mode & Export Drawer -->
+    <div id="mobileDrawer" class="hidden w-full max-w-[1280px] mx-auto glass-panel rounded-2xl px-3 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
+      <div class="flex items-center gap-2 flex-wrap">
+        <span class="text-xs font-bold text-sky-200">對戰方式</span>
+        <select id="modeSelect" class="bg-slate-900/95 border border-white/20 rounded-xl px-3 py-2 text-xs sm:text-sm text-white focus:outline-none min-h-[40px]">
+          <option value="online">連線房間同步</option>
+          <option value="pvp">雙人同機對決</option>
+        </select>
+        <span id="drawerRoomLabel" class="text-xs text-amber-300 font-mono font-bold">房號：未設定</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="exportHtmlBtn" class="btn-3d !min-h-[40px] bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs px-3 py-1.5 rounded-xl shadow" title="下載此獨立 HTML 檔">
+          匯出 HTML
+        </button>
+      </div>
+    </div>
+
+    <!-- Dual Team Compact HUD -->
+    <section class="w-full max-w-[1280px] mx-auto grid grid-cols-2 gap-1.5 sm:gap-3 shrink-0">
+      <div id="blueHud" class="glass-panel rounded-2xl p-2 sm:p-3 border-l-4 border-blue-400 flex flex-col justify-between gap-1.5">
+        <div class="flex items-center justify-between gap-1">
+          <div class="min-w-0">
+            <div class="flex items-center gap-1">
+              <span class="text-sm">🔵</span>
+              <span id="blueTeamTitle" class="font-black text-blue-200 text-xs sm:text-sm truncate">藍龍隊</span>
+            </div>
+            <div id="blueTurnBadge" class="text-[10px] text-blue-100/80 truncate">點擊綠船直接命中</div>
+          </div>
+          <div class="text-right shrink-0">
+            <div id="blueScore" class="font-mono text-xl sm:text-3xl font-black text-white leading-none">0</div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-1 text-[10px] sm:text-xs">
+          <button data-team="blue" data-size="small" class="size-btn px-1.5 py-1 rounded-lg bg-blue-500/30 border border-blue-300/60 text-white font-bold truncate">
+            小 <span id="blueSmall">20</span>
+          </button>
+          <button data-team="blue" data-size="medium" class="size-btn px-1.5 py-1 rounded-lg bg-slate-800/85 border border-white/15 text-sky-100 font-bold truncate">
+            中 <span id="blueMedium">0</span>
+          </button>
+          <button data-team="blue" data-size="large" class="size-btn px-1.5 py-1 rounded-lg bg-slate-800/85 border border-white/15 text-amber-200 font-bold truncate">
+            大 <span id="blueLarge">0</span>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-1">
+          <button id="blueQuizMed" class="btn-3d !min-h-[38px] bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-extrabold text-[10px] sm:text-xs px-1.5 py-1 rounded-lg shadow truncate">
+            答題中球+80
+          </button>
+          <button id="blueQuizLarge" class="btn-3d !min-h-[38px] bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-[10px] sm:text-xs px-1.5 py-1 rounded-lg shadow truncate">
+            答題大球+200
+          </button>
+        </div>
+      </div>
+
+      <div id="greenHud" class="glass-panel rounded-2xl p-2 sm:p-3 border-r-4 border-emerald-400 flex flex-col justify-between gap-1.5">
+        <div class="flex items-center justify-between gap-1">
+          <div class="min-w-0">
+            <div class="flex items-center gap-1">
+              <span class="text-sm">🟢</span>
+              <span id="greenTeamTitle" class="font-black text-emerald-200 text-xs sm:text-sm truncate">綠龍隊</span>
+            </div>
+            <div id="greenTurnBadge" class="text-[10px] text-emerald-100/80 truncate">點擊藍船直接命中</div>
+          </div>
+          <div class="text-right shrink-0">
+            <div id="greenScore" class="font-mono text-xl sm:text-3xl font-black text-white leading-none">0</div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-1 text-[10px] sm:text-xs">
+          <button data-team="green" data-size="small" class="size-btn px-1.5 py-1 rounded-lg bg-emerald-500/30 border border-emerald-300/60 text-white font-bold truncate">
+            小 <span id="greenSmall">20</span>
+          </button>
+          <button data-team="green" data-size="medium" class="size-btn px-1.5 py-1 rounded-lg bg-slate-800/85 border border-white/15 text-emerald-100 font-bold truncate">
+            中 <span id="greenMedium">0</span>
+          </button>
+          <button data-team="green" data-size="large" class="size-btn px-1.5 py-1 rounded-lg bg-slate-800/85 border border-white/15 text-amber-200 font-bold truncate">
+            大 <span id="greenLarge">0</span>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-1">
+          <button id="greenQuizMed" class="btn-3d !min-h-[38px] bg-teal-400 hover:bg-teal-300 text-slate-950 font-extrabold text-[10px] sm:text-xs px-1.5 py-1 rounded-lg shadow truncate">
+            答題中球+80
+          </button>
+          <button id="greenQuizLarge" class="btn-3d !min-h-[38px] bg-lime-400 hover:bg-lime-300 text-slate-950 font-extrabold text-[10px] sm:text-xs px-1.5 py-1 rounded-lg shadow truncate">
+            答題大球+200
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Game Canvas -->
+    <main class="w-full max-w-[1280px] mx-auto flex flex-col">
+      <div class="canvas-wrap">
+        <canvas id="gameCanvas"></canvas>
+
+        <div id="toast" class="hidden toast-anim absolute top-2.5 left-1/2 -translate-x-1/2 z-20 w-[92%] max-w-md text-center px-3.5 py-2 rounded-full bg-slate-950/92 border border-amber-300/60 text-amber-200 font-bold text-xs shadow-xl pointer-events-none">
+        </div>
+
+        <!-- Start Game Overlay Modal -->
+        <div id="startModal" class="overlay-modal fixed inset-0 z-40 bg-slate-950/80 flex items-center justify-center p-2.5 sm:p-4">
+          <div class="modal-scroll w-full max-w-lg bg-slate-900/95 border-2 border-sky-300/60 rounded-3xl p-4 sm:p-6 text-center shadow-2xl">
+            <div class="text-3xl sm:text-5xl mb-1">🐉💦</div>
+            <h2 class="text-xl sm:text-3xl font-black text-white mb-1">水球大賽</h2>
+            <p class="text-xs sm:text-sm text-sky-200/90 mb-3">同房即時同步・答題拿水球</p>
+
+            <div class="text-left space-y-2.5 mb-3.5">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div>
+                  <label for="studentIdInput" class="block text-xs font-bold text-cyan-200 mb-1">學號</label>
+                  <input id="studentIdInput" type="text" maxlength="20" placeholder="例如：412345678"
+                    class="w-full px-3.5 py-2.5 rounded-2xl bg-slate-800 border border-cyan-400/40 text-cyan-100 font-mono text-sm font-bold focus:outline-none focus:border-cyan-300 min-h-[44px]" />
+                </div>
+                <div>
+                  <label for="playerNameInput" class="block text-xs font-bold text-sky-200 mb-1">你的名字</label>
+                  <input id="playerNameInput" type="text" maxlength="16" placeholder="例如：小明、數學小隊"
+                    class="w-full px-3.5 py-2.5 rounded-2xl bg-slate-800 border border-white/20 text-white text-sm font-bold focus:outline-none focus:border-sky-400 min-h-[44px]" />
+                </div>
+                <div class="sm:col-span-2">
+                  <label for="roomCodeInput" class="block text-xs font-bold text-amber-300 mb-1">房間號碼（連線同步）</label>
+                  <div class="flex items-stretch gap-1.5">
+                    <input id="roomCodeInput" type="text" maxlength="32" value="" placeholder="請輸入房間號碼"
+                      class="w-full min-w-0 px-3 py-2.5 rounded-2xl bg-slate-800 border border-amber-300/50 text-amber-200 font-mono text-sm font-bold focus:outline-none focus:border-amber-400 min-h-[44px]" />
+                    <button type="button" id="startGameBtn"
+                      class="btn-3d px-3.5 rounded-2xl bg-gradient-to-r from-emerald-400 via-cyan-300 to-sky-400 hover:brightness-105 text-slate-950 font-black text-xs sm:text-sm shadow-lg shrink-0 whitespace-nowrap">
+                      🚀 開始遊戲
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="flex items-center justify-between gap-2 bg-slate-800/80 border border-white/10 rounded-2xl px-3 py-2">
+                <span class="text-xs font-bold text-sky-200">對戰方式</span>
+                <div class="flex gap-1.5">
+                  <button type="button" data-start-mode="online" class="start-mode-btn px-3 py-1.5 rounded-xl text-xs font-black bg-emerald-400 text-slate-950">
+                    🌐 連線房間
+                  </button>
+                  <button type="button" data-start-mode="pvp" class="start-mode-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-700 text-slate-200">
+                    👥 雙人同機
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <div class="text-xs font-bold text-sky-200 mb-1">選擇隊伍</div>
+                <div class="grid grid-cols-2 gap-2">
+                  <button type="button" data-pick-team="blue"
+                    class="pick-team-btn btn-3d rounded-2xl p-2.5 bg-blue-950/80 border-2 border-blue-400 ring-2 ring-blue-300 text-left transition">
+                    <div class="flex items-center justify-between">
+                      <span class="text-sm font-black text-blue-200">🔵 藍龍隊</span>
+                      <span id="modalBlueCount" class="text-[10px] px-1.5 py-0.5 rounded-full bg-blue-500/40 text-blue-100">0</span>
+                    </div>
+                    <div class="text-[11px] text-blue-200/80 mt-0.5">加入藍龍隊出戰</div>
+                  </button>
+
+                  <button type="button" data-pick-team="green"
+                    class="pick-team-btn btn-3d rounded-2xl p-2.5 bg-emerald-950/80 border-2 border-emerald-500/40 text-left transition">
+                    <div class="flex items-center justify-between">
+                      <span class="text-sm font-black text-emerald-200">🟢 綠龍隊</span>
+                      <span id="modalGreenCount" class="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-500/40 text-emerald-100">0</span>
+                    </div>
+                    <div class="text-[11px] text-emerald-200/80 mt-0.5">加入綠龍隊出戰</div>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-1.5 text-xs">
+              <div class="rounded-2xl bg-slate-800/90 border border-white/10 p-2">
+                <div class="text-sky-300 font-bold">題庫</div>
+                <div class="text-white font-black text-sm mt-0.5">無限隨機</div>
+              </div>
+              <div class="rounded-2xl bg-slate-800/90 border border-white/10 p-2">
+                <div class="text-cyan-300 font-bold">限時</div>
+                <div class="text-white font-black text-sm mt-0.5">8 分鐘</div>
+              </div>
+              <div class="rounded-2xl bg-slate-800/90 border border-white/10 p-2">
+                <div class="text-emerald-300 font-bold">補給</div>
+                <div class="text-white font-black text-sm mt-0.5">每20秒+10</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Strict Room Lock Overlay -->
+        <div id="roomLockOverlay" class="overlay-modal hidden fixed inset-0 z-50 bg-slate-950/90 flex items-center justify-center p-4">
+          <div class="w-full max-w-md bg-slate-900 border-2 border-amber-400/70 rounded-3xl p-5 text-center shadow-2xl">
+            <div id="roomLockIcon" class="text-4xl mb-2">🔗</div>
+            <h3 id="roomLockTitle" class="text-lg sm:text-xl font-black text-amber-300 mb-1">正在連線至房間...</h3>
+            <p id="roomLockDesc" class="text-xs sm:text-sm text-slate-300 mb-4">嚴格同步模式：必須成功加入同一房間才會進入遊戲畫面。</p>
+            <div class="flex flex-col sm:flex-row gap-2 justify-center">
+              <button type="button" id="roomLockRetryBtn" class="hidden btn-3d px-4 py-2 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black text-sm">
+                🔄 重新連線同房間
+              </button>
+              <button type="button" id="roomLockBackBtn" class="btn-3d px-4 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-bold text-sm">
+                返回大廳修改房號
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Math Quiz Modal -->
+        <div id="quizModal" class="overlay-modal hidden fixed inset-0 z-50 bg-slate-950/85 flex items-center justify-center p-2.5 sm:p-5">
+          <div id="quizCard" class="modal-scroll w-full max-w-2xl bg-slate-900 border-2 border-sky-400/50 rounded-3xl p-4 sm:p-6 shadow-2xl">
+            <div class="flex items-center justify-between gap-2 mb-2.5 flex-wrap">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span id="quizTeamBadge" class="px-2.5 py-1 rounded-full text-xs font-black bg-blue-600 text-white">藍龍隊</span>
+                <span id="quizRewardBadge" class="px-2.5 py-1 rounded-full text-xs font-black bg-amber-400 text-slate-950">挑戰中水球 (+80分)</span>
+                <span id="quizSourceBadge" class="hidden"></span>
+              </div>
+              <span id="quizCategory" class="text-xs text-sky-300 font-semibold shrink-0">數學挑戰</span>
+            </div>
+
+            <!-- Exam Sheet Body -->
+            <div class="exam-sheet p-3.5 sm:p-5 mb-3">
+              <div class="flex items-center justify-between border-b-2 border-slate-800 pb-1.5 mb-3 text-xs sm:text-sm font-black text-slate-900">
+                <span>數學挑戰題</span>
+                <span>選擇題</span>
+              </div>
+              <h2 id="quizQuestion" class="text-lg sm:text-2xl font-extrabold text-slate-900 leading-relaxed mb-4 text-center">
+                題目載入中...
+              </h2>
+              <div id="quizFigure" class="hidden my-2 flex items-center justify-center bg-white border border-slate-300 rounded-xl p-2"></div>
+              <div id="quizOptions" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+            </div>
+
+            <div id="quizFeedback" class="hidden rounded-2xl p-3 text-xs sm:text-sm mb-3 border"></div>
+
+            <div class="flex justify-end gap-2">
+              <button type="button" id="quizCancelBtn" class="btn-3d px-4 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-sm font-bold">
+                放棄作答
+              </button>
+              <button type="button" id="quizCloseBtn" class="hidden btn-3d px-5 py-2 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-sm font-black">
+                領取水球並繼續
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Game Over Modal -->
+        <div id="gameOverModal" class="overlay-modal hidden fixed inset-0 z-50 bg-slate-950/85 flex items-center justify-center p-2.5 sm:p-4">
+          <div class="modal-scroll w-full max-w-lg bg-slate-900 border-2 border-amber-300/60 rounded-3xl p-4 sm:p-6 text-center shadow-2xl">
+            <div class="text-4xl sm:text-5xl mb-1.5">🏆</div>
+            <h2 id="winnerTitle" class="text-xl sm:text-3xl font-black text-amber-300 mb-1">藍龍隊獲勝！</h2>
+            <p id="winnerSubtitle" class="text-xs sm:text-sm text-slate-300 mb-4">數學與水球的完美對決</p>
+
+            <div class="grid grid-cols-2 gap-2.5 mb-4 text-left">
+              <div class="rounded-2xl bg-blue-950/70 border border-blue-400/40 p-3">
+                <div class="text-xs text-blue-300 font-bold">🔵 藍龍隊</div>
+                <div id="endBlueScore" class="text-xl sm:text-2xl font-black text-white">0 分</div>
+                <div id="endBlueStats" class="text-[11px] text-blue-200/80 mt-0.5">命中率 0%</div>
+              </div>
+              <div class="rounded-2xl bg-emerald-950/70 border border-emerald-400/40 p-3">
+                <div class="text-xs text-emerald-300 font-bold">🟢 綠龍隊</div>
+                <div id="endGreenScore" class="text-xl sm:text-2xl font-black text-white">0 分</div>
+                <div id="endGreenStats" class="text-[11px] text-emerald-200/80 mt-0.5">命中率 0%</div>
+              </div>
+            </div>
+
+            <!-- Ranking List -->
+            <div class="text-left mb-4 rounded-2xl bg-slate-800/80 border border-white/15 p-3">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-xs sm:text-sm font-black text-amber-300">📊 隊伍與個人排名列表</span>
+                <span id="rankingMeta" class="text-[11px] text-slate-400"></span>
+              </div>
+              <div class="overflow-x-auto max-h-56 overflow-y-auto rounded-xl border border-white/10">
+                <table class="w-full text-xs text-left border-collapse">
+                  <thead class="bg-slate-900/90 text-slate-300 sticky top-0">
+                    <tr>
+                      <th class="px-2 py-1.5 font-bold">名次</th>
+                      <th class="px-2 py-1.5 font-bold">學號</th>
+                      <th class="px-2 py-1.5 font-bold">姓名</th>
+                      <th class="px-2 py-1.5 font-bold">隊伍</th>
+                      <th class="px-2 py-1.5 font-bold text-right">得分</th>
+                      <th class="px-2 py-1.5 font-bold text-right">答對</th>
+                    </tr>
+                  </thead>
+                  <tbody id="rankingTableBody" class="divide-y divide-white/10 text-slate-100"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <button type="button" id="playAgainBtn" class="btn-3d w-full py-3 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-300 hover:brightness-105 text-slate-950 font-black text-base sm:text-lg shadow-lg">
+              再玩一次
+            </button>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Fixed Bottom Mobile Action Bar -->
+    <footer class="w-full max-w-[1280px] mx-auto glass-panel rounded-2xl px-2.5 py-1.5 flex items-center justify-between gap-2 shrink-0">
+      <button id="quickHitBtn" class="btn-3d flex-1 bg-gradient-to-r from-amber-400 to-orange-400 hover:brightness-105 text-slate-950 font-black text-xs sm:text-sm px-3 py-2 rounded-xl shadow flex items-center justify-center gap-1.5">
+        <span>🎯</span>
+        <span id="quickHitLabel">一鍵直擊綠龍隊</span>
+      </button>
+    </footer>
+  </div>
+
+  <script>
+    const MAX_ROOM_PLAYERS = 50;
+    const MAX_TEAM_PLAYERS = 50;
+
+    // =========================================================================
+    // Dynamic Random Math Question Generator
+    //   medium = 2-digit addition (a + b, 10..99)
+    //   large  = 2-digit multiplication (a × b, 10..99)
+    // =========================================================================
+    function randomInt(min, max) {
+      return Math.floor(Math.random() * (max - min + 1)) + min;
+    }
+
+    function shuffleArray(arr) {
+      const a = arr.slice();
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    const SVG_FIGS = {"pt_regions": "<svg viewBox=\"0 0 340 135\" xmlns=\"http://www.w3.org/2000/svg\" font-family=\"sans-serif\" font-size=\"9\" text-anchor=\"middle\" style=\"max-width:100%;height:auto;max-height:170px;margin:0 auto;display:block;\">\n      <rect x=\"6\" y=\"8\" width=\"18\" height=\"20\" fill=\"#e2e8f0\" stroke=\"#475569\"/><text x=\"15\" y=\"21\">H</text>\n      <rect x=\"312\" y=\"8\" width=\"18\" height=\"20\" fill=\"#bae6fd\" stroke=\"#0284c7\"/><text x=\"321\" y=\"21\">He</text>\n      <rect x=\"6\" y=\"28\" width=\"18\" height=\"20\" fill=\"#fecdd3\" stroke=\"#475569\"/><text x=\"15\" y=\"41\">Li</text>\n      <rect x=\"24\" y=\"28\" width=\"18\" height=\"20\" fill=\"#fff\" stroke=\"#475569\"/><text x=\"33\" y=\"41\">Be</text>\n      <rect x=\"222\" y=\"28\" width=\"18\" height=\"20\" fill=\"#fef08a\" stroke=\"#475569\"/><text x=\"231\" y=\"41\">B</text>\n      <rect x=\"240\" y=\"28\" width=\"18\" height=\"20\" fill=\"#fff\" stroke=\"#475569\"/><text x=\"249\" y=\"41\">C</text>\n      <rect x=\"258\" y=\"28\" width=\"18\" height=\"20\" fill=\"#fff\" stroke=\"#475569\"/><text x=\"267\" y=\"41\">N</text>\n      <rect x=\"276\" y=\"28\" width=\"18\" height=\"20\" fill=\"#fff\" stroke=\"#475569\"/><text x=\"285\" y=\"41\">O</text>\n      <rect x=\"294\" y=\"28\" width=\"18\" height=\"20\" fill=\"#fff\" stroke=\"#475569\"/><text x=\"303\" y=\"41\">F</text>\n      <rect x=\"312\" y=\"28\" width=\"18\" height=\"20\" fill=\"#bae6fd\" stroke=\"#0284c7\"/><text x=\"321\" y=\"41\">Ne</text>\n      <rect x=\"6\" y=\"48\" width=\"18\" height=\"20\" fill=\"#fecdd3\" stroke=\"#475569\"/><text x=\"15\" y=\"61\">Na</text>\n      <rect x=\"24\" y=\"48\" width=\"18\" height=\"20\" fill=\"#fff\" stroke=\"#475569\"/><text x=\"33\" y=\"61\">Mg</text>\n      <rect x=\"222\" y=\"48\" width=\"18\" height=\"20\" fill=\"#fef08a\" stroke=\"#475569\"/><text x=\"231\" y=\"61\">Al</text>\n      <rect x=\"240\" y=\"48\" width=\"18\" height=\"20\" fill=\"#fff\" stroke=\"#475569\"/><text x=\"249\" y=\"61\">Si</text>\n      <rect x=\"258\" y=\"48\" width=\"18\" height=\"20\" fill=\"#fff\" stroke=\"#475569\"/><text x=\"267\" y=\"61\">P</text>\n      <rect x=\"276\" y=\"48\" width=\"18\" height=\"20\" fill=\"#fff\" stroke=\"#475569\"/><text x=\"285\" y=\"61\">S</text>\n      <rect x=\"294\" y=\"48\" width=\"18\" height=\"20\" fill=\"#fff\" stroke=\"#475569\"/><text x=\"303\" y=\"61\">Cl</text>\n      <rect x=\"312\" y=\"48\" width=\"18\" height=\"20\" fill=\"#bae6fd\" stroke=\"#0284c7\"/><text x=\"321\" y=\"61\">Ar</text>\n      <rect x=\"6\" y=\"68\" width=\"18\" height=\"20\" fill=\"#fecdd3\" stroke=\"#475569\"/><text x=\"15\" y=\"81\">K</text>\n      <rect x=\"24\" y=\"68\" width=\"18\" height=\"20\" fill=\"#fff\" stroke=\"#475569\"/><text x=\"33\" y=\"81\">Ca</text>\n      <rect x=\"42\" y=\"68\" width=\"180\" height=\"40\" fill=\"#f1f5f9\" stroke=\"#94a3b8\" stroke-dasharray=\"3,2\"/>\n      <text x=\"132\" y=\"91\" fill=\"#64748b\" font-size=\"10\">過渡金屬區</text>\n      <rect x=\"222\" y=\"68\" width=\"90\" height=\"40\" fill=\"#fff\" stroke=\"#475569\"/>\n      <rect x=\"312\" y=\"68\" width=\"18\" height=\"20\" fill=\"#bae6fd\" stroke=\"#0284c7\"/><text x=\"321\" y=\"81\">Kr</text>\n      <rect x=\"6\" y=\"88\" width=\"18\" height=\"20\" fill=\"#fecdd3\" stroke=\"#475569\"/><text x=\"15\" y=\"101\">Rb</text>\n      <rect x=\"24\" y=\"88\" width=\"18\" height=\"20\" fill=\"#fff\" stroke=\"#475569\"/><text x=\"33\" y=\"101\">Sr</text>\n      <rect x=\"312\" y=\"88\" width=\"18\" height=\"20\" fill=\"#bae6fd\" stroke=\"#0284c7\"/><text x=\"321\" y=\"101\">Xe</text>\n      <text x=\"15\" y=\"122\" font-size=\"12\" font-weight=\"bold\" fill=\"#e11d48\">丙</text>\n      <text x=\"206\" y=\"41\" font-size=\"12\" font-weight=\"bold\" fill=\"#d97706\">乙</text>\n      <text x=\"321\" y=\"122\" font-size=\"12\" font-weight=\"bold\" fill=\"#0284c7\">丁</text>\n      <text x=\"296\" y=\"19\" font-size=\"12\" font-weight=\"bold\" fill=\"#0f172a\">甲</text>\n    </svg>", "circuit_ab": "<svg viewBox=\"0 0 260 90\" xmlns=\"http://www.w3.org/2000/svg\" font-family=\"sans-serif\" font-size=\"12\" style=\"max-width:100%;height:auto;max-height:130px;margin:0 auto;display:block;\">\n      <rect x=\"25\" y=\"16\" width=\"210\" height=\"54\" fill=\"none\" stroke=\"#1e293b\" stroke-width=\"2.5\"/>\n      <rect x=\"20\" y=\"34\" width=\"14\" height=\"18\" fill=\"#fbbf24\" stroke=\"#1e293b\" stroke-width=\"1.5\"/>\n      <text x=\"27\" y=\"47\" font-size=\"10\" text-anchor=\"middle\" font-weight=\"bold\">+</text>\n      <line x1=\"125\" y1=\"70\" x2=\"175\" y2=\"70\" stroke=\"#fffef9\" stroke-width=\"6\"/>\n      <circle cx=\"125\" cy=\"70\" r=\"4.5\" fill=\"#0f172a\"/>\n      <circle cx=\"175\" cy=\"70\" r=\"4.5\" fill=\"#0f172a\"/>\n      <text x=\"125\" y=\"56\" text-anchor=\"middle\" font-weight=\"bold\">a</text>\n      <text x=\"175\" y=\"56\" text-anchor=\"middle\" font-weight=\"bold\">b</text>\n      <circle cx=\"130\" cy=\"16\" r=\"12\" fill=\"#fef08a\" stroke=\"#1e293b\" stroke-width=\"2\"/>\n      <path d=\"M123 18 Q130 8 137 18\" fill=\"none\" stroke=\"#b45309\" stroke-width=\"1.5\"/>\n    </svg>", "pt_si_cl": "<svg viewBox=\"0 0 200 102\" xmlns=\"http://www.w3.org/2000/svg\" font-family=\"sans-serif\" font-size=\"11\" text-anchor=\"middle\" style=\"max-width:100%;height:auto;max-height:150px;margin:0 auto;display:block;\">\n      <g fill=\"#f1f5f9\" stroke=\"#334155\" stroke-width=\"1.4\">\n        <rect x=\"10\" y=\"6\" width=\"44\" height=\"28\"/><rect x=\"54\" y=\"6\" width=\"44\" height=\"28\"/><rect x=\"98\" y=\"6\" width=\"44\" height=\"28\"/><rect x=\"142\" y=\"6\" width=\"44\" height=\"28\"/>\n        <rect x=\"10\" y=\"34\" width=\"44\" height=\"28\"/><rect x=\"54\" y=\"34\" width=\"44\" height=\"28\"/><rect x=\"98\" y=\"34\" width=\"44\" height=\"28\"/><rect x=\"142\" y=\"34\" width=\"44\" height=\"28\"/>\n        <rect x=\"10\" y=\"62\" width=\"44\" height=\"28\"/><rect x=\"54\" y=\"62\" width=\"44\" height=\"28\"/><rect x=\"98\" y=\"62\" width=\"44\" height=\"28\"/><rect x=\"142\" y=\"62\" width=\"44\" height=\"28\"/>\n      </g>\n      <g fill=\"#0f172a\" font-weight=\"bold\">\n        <text x=\"32\" y=\"24\">₁₄Si</text><text x=\"76\" y=\"24\">₁₅P</text><text x=\"120\" y=\"24\">₁₆S</text><text x=\"164\" y=\"24\">₁₇Cl</text>\n        <text x=\"32\" y=\"52\">₃₂Ge</text><text x=\"76\" y=\"52\">₃₃As</text><text x=\"120\" y=\"52\">₃₄Se</text><text x=\"164\" y=\"52\">₃₅Br</text>\n        <text x=\"32\" y=\"80\">₅₀Sn</text><text x=\"76\" y=\"80\">₅₁Sb</text><text x=\"120\" y=\"80\">₅₂Te</text><text x=\"164\" y=\"80\">₅₃I</text>\n      </g>\n    </svg>", "beaker_metal": "<svg viewBox=\"0 0 140 105\" xmlns=\"http://www.w3.org/2000/svg\" style=\"max-width:100%;height:auto;max-height:130px;margin:0 auto;display:block;\">\n      <path d=\"M30 14 V92 Q30 98 36 98 H104 Q110 98 110 92 V14\" fill=\"none\" stroke=\"#1e293b\" stroke-width=\"3\"/>\n      <rect x=\"32\" y=\"42\" width=\"76\" height=\"54\" fill=\"#bae6fd\" opacity=\"0.8\"/>\n      <circle cx=\"62\" cy=\"40\" r=\"8\" fill=\"#94a3b8\" stroke=\"#334155\" stroke-width=\"1.5\"/>\n      <path d=\"M56 32 Q62 12 68 32 Z\" fill=\"#f97316\"/>\n      <path d=\"M59 32 Q62 20 65 32 Z\" fill=\"#fef08a\"/>\n      <circle cx=\"48\" cy=\"52\" r=\"2.2\" fill=\"#fff\"/><circle cx=\"72\" cy=\"48\" r=\"2.5\" fill=\"#fff\"/>\n      <circle cx=\"58\" cy=\"60\" r=\"2\" fill=\"#fff\"/><circle cx=\"80\" cy=\"56\" r=\"2\" fill=\"#fff\"/>\n    </svg>", "pt_jia_xin": "<svg viewBox=\"0 0 280 96\" xmlns=\"http://www.w3.org/2000/svg\" font-family=\"sans-serif\" font-size=\"11\" text-anchor=\"middle\" style=\"max-width:100%;height:auto;max-height:140px;margin:0 auto;display:block;\">\n      <rect x=\"10\" y=\"16\" width=\"22\" height=\"58\" fill=\"#fecdd3\" stroke=\"#334155\"/>\n      <rect x=\"32\" y=\"16\" width=\"22\" height=\"58\" fill=\"#fef3c7\" stroke=\"#334155\"/>\n      <rect x=\"54\" y=\"34\" width=\"110\" height=\"40\" fill=\"#e2e8f0\" stroke=\"#64748b\"/>\n      <rect x=\"164\" y=\"16\" width=\"22\" height=\"58\" fill=\"#dbeafe\" stroke=\"#334155\"/>\n      <rect x=\"186\" y=\"16\" width=\"22\" height=\"58\" fill=\"#dbeafe\" stroke=\"#334155\"/>\n      <rect x=\"208\" y=\"16\" width=\"22\" height=\"58\" fill=\"#dbeafe\" stroke=\"#334155\"/>\n      <rect x=\"230\" y=\"16\" width=\"22\" height=\"58\" fill=\"#dbeafe\" stroke=\"#334155\"/>\n      <rect x=\"252\" y=\"4\" width=\"22\" height=\"70\" fill=\"#bae6fd\" stroke=\"#0284c7\"/>\n      <text x=\"21\" y=\"46\" font-weight=\"bold\">甲</text><text x=\"43\" y=\"46\" font-weight=\"bold\">丙</text>\n      <text x=\"263\" y=\"20\" font-weight=\"bold\">乙</text>\n      <text x=\"175\" y=\"48\" font-weight=\"bold\">丁</text><text x=\"197\" y=\"32\" font-weight=\"bold\">戊</text>\n      <text x=\"219\" y=\"32\" font-weight=\"bold\">己</text><text x=\"219\" y=\"52\" font-weight=\"bold\">庚</text>\n      <text x=\"241\" y=\"52\" font-weight=\"bold\">辛</text>\n    </svg>", "particles_element": "<svg viewBox=\"0 0 280 95\" xmlns=\"http://www.w3.org/2000/svg\" font-family=\"sans-serif\" font-size=\"11\" text-anchor=\"middle\" style=\"max-width:100%;height:auto;max-height:130px;margin:0 auto;display:block;\">\n      <g fill=\"#f8fafc\" stroke=\"#334155\" stroke-width=\"1.5\">\n        <rect x=\"6\" y=\"18\" width=\"60\" height=\"60\"/><rect x=\"74\" y=\"18\" width=\"60\" height=\"60\"/>\n        <rect x=\"142\" y=\"18\" width=\"60\" height=\"60\"/><rect x=\"210\" y=\"18\" width=\"60\" height=\"60\"/>\n      </g>\n      <text x=\"36\" y=\"13\" font-weight=\"bold\">甲</text><text x=\"104\" y=\"13\" font-weight=\"bold\">乙</text>\n      <text x=\"172\" y=\"13\" font-weight=\"bold\">丙</text><text x=\"240\" y=\"13\" font-weight=\"bold\">丁</text>\n      <circle cx=\"20\" cy=\"34\" r=\"5\" fill=\"#fff\" stroke=\"#0f172a\"/><circle cx=\"30\" cy=\"34\" r=\"5\" fill=\"#fff\" stroke=\"#0f172a\"/>\n      <circle cx=\"44\" cy=\"54\" r=\"5\" fill=\"#fff\" stroke=\"#0f172a\"/><circle cx=\"54\" cy=\"54\" r=\"5\" fill=\"#fff\" stroke=\"#0f172a\"/>\n      <circle cx=\"22\" cy=\"64\" r=\"5\" fill=\"#fff\" stroke=\"#0f172a\"/><circle cx=\"32\" cy=\"64\" r=\"5\" fill=\"#fff\" stroke=\"#0f172a\"/>\n      <circle cx=\"90\" cy=\"34\" r=\"5\" fill=\"#fff\" stroke=\"#0f172a\"/><circle cx=\"116\" cy=\"40\" r=\"5\" fill=\"#fff\" stroke=\"#0f172a\"/>\n      <circle cx=\"96\" cy=\"58\" r=\"5\" fill=\"#fff\" stroke=\"#0f172a\"/><circle cx=\"118\" cy=\"64\" r=\"5\" fill=\"#fff\" stroke=\"#0f172a\"/>\n      <circle cx=\"156\" cy=\"34\" r=\"5\" fill=\"#0f172a\"/><circle cx=\"166\" cy=\"34\" r=\"5\" fill=\"#fff\" stroke=\"#0f172a\"/>\n      <circle cx=\"180\" cy=\"54\" r=\"5\" fill=\"#0f172a\"/><circle cx=\"190\" cy=\"54\" r=\"5\" fill=\"#fff\" stroke=\"#0f172a\"/>\n      <circle cx=\"160\" cy=\"64\" r=\"5\" fill=\"#fff\" stroke=\"#0f172a\"/><circle cx=\"170\" cy=\"64\" r=\"5\" fill=\"#0f172a\"/>\n      <circle cx=\"224\" cy=\"36\" r=\"5\" fill=\"#0f172a\"/><circle cx=\"234\" cy=\"36\" r=\"5\" fill=\"#fff\" stroke=\"#0f172a\"/>\n      <circle cx=\"244\" cy=\"62\" r=\"5\" fill=\"#0f172a\"/><circle cx=\"254\" cy=\"62\" r=\"5\" fill=\"#fff\" stroke=\"#0f172a\"/>\n    </svg>", "atom_he6": "<svg viewBox=\"0 0 120 110\" xmlns=\"http://www.w3.org/2000/svg\" font-family=\"sans-serif\" font-size=\"10\" text-anchor=\"middle\" style=\"max-width:100%;height:auto;max-height:130px;margin:0 auto;display:block;\">\n      <circle cx=\"60\" cy=\"55\" r=\"42\" fill=\"none\" stroke=\"#334155\" stroke-width=\"1.5\"/>\n      <circle cx=\"60\" cy=\"13\" r=\"6\" fill=\"#0f172a\"/><text x=\"60\" y=\"16\" fill=\"#fff\">-</text>\n      <circle cx=\"60\" cy=\"97\" r=\"6\" fill=\"#0f172a\"/><text x=\"60\" y=\"100\" fill=\"#fff\">-</text>\n      <circle cx=\"60\" cy=\"55\" r=\"18\" fill=\"#e2e8f0\" stroke=\"#334155\" stroke-width=\"1.2\"/>\n      <circle cx=\"52\" cy=\"49\" r=\"5.5\" fill=\"#ef4444\"/><text x=\"52\" y=\"52.5\" fill=\"#fff\">+</text>\n      <circle cx=\"68\" cy=\"61\" r=\"5.5\" fill=\"#ef4444\"/><text x=\"68\" y=\"64.5\" fill=\"#fff\">+</text>\n      <circle cx=\"66\" cy=\"47\" r=\"5.5\" fill=\"#94a3b8\"/>\n      <circle cx=\"54\" cy=\"63\" r=\"5.5\" fill=\"#94a3b8\"/>\n    </svg>", "air_pie": "<svg viewBox=\"0 0 220 105\" xmlns=\"http://www.w3.org/2000/svg\" font-family=\"sans-serif\" font-size=\"11\" style=\"max-width:100%;height:auto;max-height:130px;margin:0 auto;display:block;\">\n      <circle cx=\"80\" cy=\"52\" r=\"42\" fill=\"#cbd5e1\" stroke=\"#334155\" stroke-width=\"1.5\"/>\n      <path d=\"M80 52 L80 10 A42 42 0 0 1 118 70 Z\" fill=\"#94a3b8\" stroke=\"#334155\"/>\n      <path d=\"M80 52 L118 70 A42 42 0 0 1 116 74 Z\" fill=\"#475569\"/>\n      <text x=\"52\" y=\"50\" font-weight=\"bold\">78.1%</text>\n      <text x=\"86\" y=\"76\" font-weight=\"bold\">20.9%</text>\n      <line x1=\"120\" y1=\"60\" x2=\"148\" y2=\"54\" stroke=\"#334155\"/>\n      <text x=\"152\" y=\"56\">0.9%</text>\n      <line x1=\"118\" y1=\"66\" x2=\"148\" y2=\"72\" stroke=\"#334155\"/>\n      <text x=\"152\" y=\"75\">0.1%</text>\n    </svg>", "classify_tree": "<svg viewBox=\"0 0 260 95\" xmlns=\"http://www.w3.org/2000/svg\" font-family=\"sans-serif\" font-size=\"11\" text-anchor=\"middle\" style=\"max-width:100%;height:auto;max-height:130px;margin:0 auto;display:block;\">\n      <text x=\"26\" y=\"52\" font-weight=\"bold\">物質</text>\n      <path d=\"M44 48 H66 V28 H82 M66 48 V70 H82\" fill=\"none\" stroke=\"#334155\" stroke-width=\"1.5\"/>\n      <rect x=\"82\" y=\"18\" width=\"32\" height=\"20\" fill=\"#fef08a\" stroke=\"#334155\"/><text x=\"98\" y=\"32\" font-weight=\"bold\">甲</text>\n      <rect x=\"82\" y=\"60\" width=\"32\" height=\"20\" fill=\"#fef08a\" stroke=\"#334155\"/><text x=\"98\" y=\"74\" font-weight=\"bold\">乙</text>\n      <path d=\"M114 28 H134 V16 H148 M134 28 V42 H148\" fill=\"none\" stroke=\"#334155\" stroke-width=\"1.5\"/>\n      <text x=\"166\" y=\"20\">元素</text><line x1=\"184\" y1=\"16\" x2=\"202\" y2=\"16\" stroke=\"#334155\"/>\n      <rect x=\"202\" y=\"6\" width=\"32\" height=\"20\" fill=\"#bae6fd\" stroke=\"#334155\"/><text x=\"218\" y=\"20\" font-weight=\"bold\">丙</text>\n      <text x=\"166\" y=\"46\">化合物</text><line x1=\"186\" y1=\"42\" x2=\"202\" y2=\"42\" stroke=\"#334155\"/>\n      <rect x=\"202\" y=\"32\" width=\"32\" height=\"20\" fill=\"#bae6fd\" stroke=\"#334155\"/><text x=\"218\" y=\"46\" font-weight=\"bold\">丁</text>\n    </svg>", "hgo_exp": "<svg viewBox=\"0 0 210 105\" xmlns=\"http://www.w3.org/2000/svg\" font-family=\"sans-serif\" font-size=\"10\" style=\"max-width:100%;height:auto;max-height:130px;margin:0 auto;display:block;\">\n      <rect x=\"40\" y=\"18\" width=\"34\" height=\"72\" rx=\"4\" fill=\"#e2e8f0\" stroke=\"#334155\" stroke-width=\"2\"/>\n      <rect x=\"42\" y=\"72\" width=\"30\" height=\"16\" fill=\"#94a3b8\"/>\n      <rect x=\"42\" y=\"54\" width=\"30\" height=\"10\" fill=\"#f87171\"/>\n      <text x=\"84\" y=\"83\">汞 (Hg)</text>\n      <text x=\"84\" y=\"62\">氧化汞 (HgO)</text>\n      <text x=\"84\" y=\"34\">氧氣 (O₂)</text>\n      <circle cx=\"155\" cy=\"24\" r=\"10\" fill=\"#fef08a\" stroke=\"#f59e0b\" stroke-width=\"1.5\"/>\n      <line x1=\"145\" y1=\"28\" x2=\"62\" y2=\"57\" stroke=\"#f59e0b\" stroke-width=\"1.5\" stroke-dasharray=\"3,2\"/>\n      <line x1=\"145\" y1=\"20\" x2=\"54\" y2=\"55\" stroke=\"#f59e0b\" stroke-width=\"1.5\" stroke-dasharray=\"3,2\"/>\n    </svg>", "venn_oxide": "<svg viewBox=\"0 0 210 100\" xmlns=\"http://www.w3.org/2000/svg\" font-family=\"sans-serif\" font-size=\"11\" text-anchor=\"middle\" style=\"max-width:100%;height:auto;max-height:130px;margin:0 auto;display:block;\">\n      <ellipse cx=\"105\" cy=\"50\" rx=\"82\" ry=\"38\" fill=\"#cbd5e1\" stroke=\"#334155\" stroke-width=\"2\"/>\n      <ellipse cx=\"115\" cy=\"56\" rx=\"40\" ry=\"20\" fill=\"#f8fafc\" stroke=\"#334155\" stroke-width=\"1.5\"/>\n      <text x=\"72\" y=\"36\" font-weight=\"bold\">純物質</text>\n      <text x=\"115\" y=\"60\" font-weight=\"bold\">氧化物</text>\n    </svg>", "c_o2_co2": "<svg viewBox=\"0 0 270 72\" xmlns=\"http://www.w3.org/2000/svg\" font-family=\"sans-serif\" font-size=\"14\" text-anchor=\"middle\" style=\"max-width:100%;height:auto;max-height:100px;margin:0 auto;display:block;\">\n      <text x=\"36\" y=\"20\" font-weight=\"bold\">C</text>\n      <circle cx=\"36\" cy=\"46\" r=\"11\" fill=\"#0f172a\"/>\n      <text x=\"76\" y=\"51\" font-weight=\"bold\">+</text>\n      <text x=\"118\" y=\"20\" font-weight=\"bold\">O₂</text>\n      <circle cx=\"108\" cy=\"46\" r=\"10\" fill=\"#94a3b8\" stroke=\"#334155\"/>\n      <circle cx=\"128\" cy=\"46\" r=\"10\" fill=\"#94a3b8\" stroke=\"#334155\"/>\n      <line x1=\"154\" y1=\"46\" x2=\"188\" y2=\"46\" stroke=\"#0f172a\" stroke-width=\"2\"/>\n      <polygon points=\"188,42 196,46 188,50\" fill=\"#0f172a\"/>\n      <text x=\"232\" y=\"20\" font-weight=\"bold\">CO₂</text>\n      <circle cx=\"212\" cy=\"46\" r=\"10\" fill=\"#94a3b8\" stroke=\"#334155\"/>\n      <circle cx=\"232\" cy=\"46\" r=\"11\" fill=\"#0f172a\"/>\n      <circle cx=\"252\" cy=\"46\" r=\"10\" fill=\"#94a3b8\" stroke=\"#334155\"/>\n    </svg>", "atom_91": "<svg viewBox=\"0 0 240 100\" xmlns=\"http://www.w3.org/2000/svg\" font-family=\"sans-serif\" font-size=\"10.5\" style=\"max-width:100%;height:auto;max-height:130px;margin:0 auto;display:block;\">\n      <circle cx=\"70\" cy=\"50\" r=\"36\" fill=\"none\" stroke=\"#334155\" stroke-width=\"1.5\"/>\n      <circle cx=\"70\" cy=\"14\" r=\"5\" fill=\"#0f172a\"/><text x=\"70\" y=\"17.5\" fill=\"#fff\" text-anchor=\"middle\">-</text>\n      <circle cx=\"70\" cy=\"86\" r=\"5\" fill=\"#0f172a\"/><text x=\"70\" y=\"89.5\" fill=\"#fff\" text-anchor=\"middle\">-</text>\n      <circle cx=\"106\" cy=\"50\" r=\"5\" fill=\"#0f172a\"/><text x=\"106\" y=\"53.5\" fill=\"#fff\" text-anchor=\"middle\">-</text>\n      <circle cx=\"70\" cy=\"50\" r=\"12\" fill=\"#cbd5e1\" stroke=\"#334155\"/>\n      <text x=\"16\" y=\"22\" font-weight=\"bold\">甲(原子核)</text>\n      <line x1=\"60\" y1=\"26\" x2=\"66\" y2=\"42\" stroke=\"#334155\"/>\n      <text x=\"122\" y=\"54\" font-weight=\"bold\">乙(核外電子)</text>\n      <circle cx=\"188\" cy=\"50\" r=\"24\" fill=\"#e2e8f0\" stroke=\"#334155\" stroke-dasharray=\"3,2\"/>\n      <circle cx=\"178\" cy=\"44\" r=\"6\" fill=\"#ef4444\"/><text x=\"178\" y=\"47.5\" fill=\"#fff\" text-anchor=\"middle\">+</text>\n      <circle cx=\"198\" cy=\"44\" r=\"6\" fill=\"#94a3b8\"/>\n      <circle cx=\"188\" cy=\"60\" r=\"6\" fill=\"#ef4444\"/><text x=\"188\" y=\"63.5\" fill=\"#fff\" text-anchor=\"middle\">+</text>\n      <text x=\"172\" y=\"20\" font-weight=\"bold\">丙(+)</text><text x=\"200\" y=\"20\" font-weight=\"bold\">丁(0)</text>\n    </svg>", "gas_tree": "<svg viewBox=\"0 0 265 95\" xmlns=\"http://www.w3.org/2000/svg\" font-family=\"sans-serif\" font-size=\"10.5\" text-anchor=\"middle\" style=\"max-width:100%;height:auto;max-height:130px;margin:0 auto;display:block;\">\n      <text x=\"26\" y=\"50\" font-weight=\"bold\">純物質</text>\n      <path d=\"M46 46 H62 V28 H76 M62 46 V70 H76\" fill=\"none\" stroke=\"#334155\" stroke-width=\"1.5\"/>\n      <rect x=\"76\" y=\"18\" width=\"32\" height=\"20\" fill=\"#fef08a\" stroke=\"#334155\"/><text x=\"92\" y=\"32\" font-weight=\"bold\">甲</text>\n      <text x=\"120\" y=\"74\">單原子，例：氦氣</text>\n      <path d=\"M108 28 H126 V16 H142 M126 28 V44 H142\" fill=\"none\" stroke=\"#334155\" stroke-width=\"1.5\"/>\n      <text x=\"166\" y=\"20\">元素，例：</text>\n      <rect x=\"196\" y=\"6\" width=\"32\" height=\"20\" fill=\"#bae6fd\" stroke=\"#334155\"/><text x=\"212\" y=\"20\" font-weight=\"bold\">丙</text>\n      <rect x=\"142\" y=\"34\" width=\"30\" height=\"20\" fill=\"#fef08a\" stroke=\"#334155\"/><text x=\"157\" y=\"48\" font-weight=\"bold\">乙</text>\n      <text x=\"192\" y=\"48\">，例：</text>\n      <rect x=\"210\" y=\"34\" width=\"32\" height=\"20\" fill=\"#bae6fd\" stroke=\"#334155\"/><text x=\"226\" y=\"48\" font-weight=\"bold\">丁</text>\n    </svg>"};
+    const QUESTION_BANK = {
+      medium: [{"source": "6-1,6-2", "num": "1", "category": "元素週期表", "q": "現在所見的元素週期表是依元素的何種性質來加以排列？", "figKey": "", "options": ["原子量", "原子序", "中子數", "質量數"], "answer": 1, "explain": "現代元素週期表是依原子序（質子數）由小到大排列。"}, {"source": "6-1,6-2", "num": "3", "category": "元素狀態", "q": "在 1 大氣壓 25℃下，下列何者為液態非金屬元素？", "figKey": "", "options": ["汞", "磷", "溴", "氫"], "answer": 2, "explain": "常溫常壓下唯一的液態非金屬是溴(Br)，汞是液態金屬。"}, {"source": "6-1,6-2", "num": "4", "category": "鈍氣性質【115會考】", "q": "鈍氣又稱惰性氣體（He、Ne、Ar等），位於第 18 族，這些元素具有下列何種性質？", "figKey": "", "options": ["熔點均高於室溫", "有相似的化學性質", "有相似的物理性質", "均由雙原子所組成"], "answer": 1, "explain": "同族元素具有相似的化學性質；鈍氣為單原子分子。"}, {"source": "6-1,6-2", "num": "6", "category": "元素命名", "q": "有一元素的中文名稱為「鈪」，試推論其常溫常壓下的狀態及屬性為何？", "figKey": "", "options": ["氣態的金屬元素", "固態的金屬元素", "液態的非金屬元素", "固態的非金屬元素"], "answer": 1, "explain": "部首為「金」表示常溫常壓下為固態金屬元素。"}, {"source": "6-1,6-2", "num": "7", "category": "元素命名", "q": "液態非金屬元素的中文名稱，其部首為何？", "figKey": "", "options": ["水", "气", "火", "石"], "answer": 0, "explain": "液態元素（如溴、汞）使用「水」部首。"}, {"source": "6-1,6-2", "num": "8", "category": "鹼金屬性質", "q": "關於鉀和水的反應，下列敘述何者錯誤？", "figKey": "", "options": ["會產生氫氣", "會起火燃燒", "會放出熱量", "會產生白色沉澱物"], "answer": 3, "explain": "鉀與水反應產生可溶於水的氫氧化鉀，不會產生白色沉澱。"}, {"source": "6-1,6-2", "num": "10", "category": "元素週期表", "q": "在元素週期表中，同族的元素具有什麼共同的特性？", "figKey": "", "options": ["相似的化學性質", "相似的物理性質", "相同的體積", "相同的質量"], "answer": 0, "explain": "同族元素具有相似的化學性質。"}, {"source": "6-1,6-2", "num": "11", "category": "元素符號", "q": "鈣、氯、鐵等以兩個英文字母表示的元素符號，其表示方法為何？", "figKey": "", "options": ["全部為小寫", "全部為大寫", "首字為大寫，尾字為小寫", "首字為小寫，尾字為大寫"], "answer": 2, "explain": "元素符號原則為第一字母大寫，第二字母小寫。"}, {"source": "6-1,6-2", "num": "12", "category": "鹼金屬", "q": "下列哪一組的化學性質相似，皆屬於鹼金屬元素？", "figKey": "", "options": ["鈉、銅", "鎂、銀", "鈣、銅", "鈉、鉀"], "answer": 3, "explain": "鈉(Na)與鉀(K)同屬第 1 族鹼金屬。"}, {"source": "6-1,6-2", "num": "16", "category": "液態元素", "q": "有關汞元素與溴元素的敘述，下列何者錯誤？", "figKey": "", "options": ["常溫常壓下均以液態存在", "汞為非金屬元素", "溴為暗紅色", "汞俗稱水銀"], "answer": 1, "explain": "汞是常溫常壓下唯一的液態金屬元素。"}, {"source": "6-1,6-2", "num": "18", "category": "導電性", "q": "附圖為導線連接乾電池和小燈泡，則在 a、b 間連接下列何者時，小燈泡不會亮？", "figKey": "circuit_ab", "options": ["銅線", "石墨棒", "鐵絲", "玻璃棒"], "answer": 3, "explain": "玻璃棒是絕緣體，無法導電。"}, {"source": "6-1,6-2", "num": "31", "category": "非金屬特性", "q": "石墨可製成鉛筆筆芯，這是利用下列哪一項性質？", "figKey": "", "options": ["能導電", "具有延性和展性", "受外力時容易剝落", "堅硬耐磨"], "answer": 2, "explain": "石墨質軟、受外力容易剝落，故用於鉛筆筆芯。"}, {"source": "6-1,6-2", "num": "48", "category": "金屬與水反應", "q": "武漢將鋁、鉀、鐵、銅四種金屬顆粒分別投入水中，則哪一種金屬的反應情形與附圖中浮在水面燃燒的狀況最相似？", "figKey": "beaker_metal", "options": ["鋁", "鉀", "銅", "鐵"], "answer": 1, "explain": "鉀密度小於水且活性極大，會浮在水面反應燃燒。"}, {"source": "6-1,6-2", "num": "60", "category": "鹼金屬性質", "q": "某元素能與室溫的水反應產生氫氣並起火燃燒，反應後使酚酞變粉紅色，此元素可能為何？", "figKey": "", "options": ["鎂", "鈣", "鋁", "鉀"], "answer": 3, "explain": "鉀與冷水劇烈反應產生氫氣並燃燒。"}, {"source": "6-3~6-4", "num": "1", "category": "純物質分類", "q": "附圖甲、乙、丙、丁四種物質的粒子模型中，何者屬於「元素」？", "figKey": "particles_element", "options": ["丙丁", "甲乙", "甲乙丙", "甲丙"], "answer": 1, "explain": "甲、乙只含同一種原子，屬於元素。"}, {"source": "6-3~6-4", "num": "12", "category": "原子說歷史", "q": "無論何種物質，都是由極小的原子所組成，這種看法是由何人所提出？", "figKey": "", "options": ["湯姆森", "拉塞福", "查兌克", "道耳頓"], "answer": 3, "explain": "道耳頓於 1803 年提出原子說。"}, {"source": "6-3~6-4", "num": "13", "category": "原子質量", "q": "原子的質量主要是來自哪兩種粒子？", "figKey": "", "options": ["質子、中子", "電子、中子", "電子、質子", "原子、電子"], "answer": 0, "explain": "質子與中子集中在原子核，佔原子絕大部分質量。"}, {"source": "6-3~6-4", "num": "15", "category": "原子體積", "q": "原子的體積主要由下列何者決定？", "figKey": "", "options": ["原子核直徑", "電子存在的空間", "電子的大小", "質量的大小"], "answer": 1, "explain": "電子運動範圍（存在的空間）決定了原子的體積。"}, {"source": "6-3~6-4", "num": "18", "category": "原子結構", "q": "有關原子結構的敘述，下列何者正確？", "figKey": "", "options": ["電子的質量大約只有質子的 1/836 倍", "質子位於原子核內，帶正電", "原子可分為原子核及外圍的質子", "中子位於原子核內，帶負電"], "answer": 1, "explain": "質子位於原子核內帶正電；電子質量約為質子的 1/1836 倍。"}, {"source": "6-3~6-4", "num": "41", "category": "原子結構計算", "q": "某元素原子序為 9，質量數為 19，則關於該元素一個原子的敘述，下列何者正確？", "figKey": "", "options": ["有 9 個中子", "有 19 個質子", "有 19 個電子", "有 9 個質子"], "answer": 3, "explain": "原子序＝質子數＝9，中子數＝19-9＝10。"}, {"source": "6-3~6-4", "num": "47", "category": "大氣組成【106會考】", "q": "附圖為乾燥大氣的組成百分率圖，根據此圖，關於大氣氣體的組成，下列敘述何者正確？", "figKey": "air_pie", "options": ["以單原子組成的氣體分子，約占 78.1%", "以雙原子組成的氣體分子，約占 99.0%", "以單原子組成的氣體分子，約占 0.1%", "以雙原子組成的氣體分子，約占 79.1%"], "answer": 1, "explain": "氮氣(78.1%)與氧氣(20.9%)皆為雙原子氣體，合計約 99.0%。"}, {"source": "6-3~6-4", "num": "58", "category": "元素與化合物", "q": "二氧化碳和水兩種物質中，共同的成分元素為何？", "figKey": "", "options": ["碳", "氫", "氧", "氮"], "answer": 2, "explain": "CO₂ 與 H₂O 共同的成分元素為氧(O)。"}, {"source": "6-3~6-4", "num": "73", "category": "原子結構", "q": "附圖中甲為原子核，乙為核外電子，則下列敘述何者錯誤？", "figKey": "atom_91", "options": ["甲帶正電", "乙帶負電", "乙的運動範圍即原子大小", "甲和乙的質量相近"], "answer": 3, "explain": "原子核（甲）質量遠大於核外電子（乙）。"}, {"source": "6-3~6-4", "num": "79", "category": "化學反應", "q": "碳原子與氧分子結合生成二氧化碳的反應示意圖如附圖，下列敘述何者錯誤？", "figKey": "c_o2_co2", "options": ["反應前、後原子重新排列組合", "氧分子是由 2 個氧原子所組成", "每一個原有的原子分裂，並產生新原子", "反應前、後各種原子的數目不變"], "answer": 2, "explain": "化學反應中原子不會分裂，也不會產生新原子。"}, {"source": "6-3~6-4", "num": "95", "category": "分子組成", "q": "下列哪一物質是由 3 個原子組成一個分子？", "figKey": "", "options": ["氫氣", "二氧化硫", "氯氣", "一氧化碳"], "answer": 1, "explain": "二氧化硫(SO₂)由 1 個硫原子和 2 個氧原子組成，共 3 個原子。"}],
+      large: [{"source": "6-1,6-2", "num": "2(*)", "category": "元素週期表【108會考】", "q": "「這輛槽車所載運的物質為鈍氣，危險性較低……」槽車所載運的化學物質最可能會在附圖元素週期表中的哪一個區域內？", "figKey": "pt_regions", "options": ["甲", "乙", "丙", "丁"], "answer": 3, "explain": "鈍氣（惰性氣體）位於週期表最右側第 18 族，即丁區域。"}, {"source": "6-1,6-2", "num": "5(*)", "category": "鹼金屬性質", "q": "小津閱讀一篇介紹金屬材料保存方式的文章，根據你對鈉金屬性質的了解，判斷下列敘述何者錯誤？", "figKey": "", "options": ["為固態金屬", "可用小刀切開", "必須儲存在水中", "新切面呈現銀灰色光澤"], "answer": 2, "explain": "鈉活性極大，遇水會劇烈反應，必須儲存在礦物油（如石油）中。"}, {"source": "6-1,6-2", "num": "21(*)", "category": "常見元素應用", "q": "小美和小麗是管樂隊成員，關於他們日常生活中可能遇到的元素，下列敘述何者錯誤？", "figKey": "", "options": ["小麗的喇叭：容易鑄造與加工的銅與鋅", "小美的保溫杯：鐵與鎳、鉻等金屬的合金不鏽鋼", "小美的樂譜架：延性與展性優良的金", "小麗用來在樂譜作記號的鉛筆：受外力時容易剝落的石墨"], "answer": 2, "explain": "樂譜架通常為鐵或鋁製，不會用昂貴的金製作。"}, {"source": "6-1,6-2", "num": "23(*)", "category": "物質分類與合金", "q": "金、銀、銅、鐵等物質無法再分解出別種物質，但是卻可以將這些物質依任何比例製作成「合金」，在物質的組成上，合金應屬於下列何者？", "figKey": "", "options": ["元素", "導體", "混合物", "依混合比例而定"], "answer": 2, "explain": "合金是由兩種或以上元素依任意比例混合而成，屬於混合物。"}, {"source": "6-1,6-2", "num": "25(*)", "category": "鹼金屬性質【111會考補考】", "q": "消防員以水滅火，導致存放的「化學藥品」和水起劇烈反應。上述「化學藥品」，最有可能為下列何者？", "figKey": "", "options": ["鈉以及與鈉同族的元素", "鈉以及與鈉同週期的元素", "氫以及與氫同族的元素", "氫以及與氫同週期的元素"], "answer": 0, "explain": "與鈉同族的鹼金屬（如鋰、鈉、鉀）皆會與水劇烈反應。"}, {"source": "6-1,6-2", "num": "27(*)", "category": "鹼金屬性質", "q": "鹼金屬之名稱由來為何？", "figKey": "", "options": ["鹼金屬與水反應後均會產生鹼性物質", "鹼金屬與水反應時均會起火燃燒", "鹼金屬均可用小刀切開", "鹼金屬嘗起來均帶有鹼味"], "answer": 0, "explain": "鹼金屬與水反應後會產生氫氣與鹼性氫氧化物，故稱鹼金屬。"}, {"source": "6-1,6-2", "num": "28(*)", "category": "元素特性", "q": "汞具有毒性及環境污染風險，因此目前已逐漸減少使用。有關汞的敘述，下列何者錯誤？", "figKey": "", "options": ["元素符號為 Hg", "1 大氣壓 25℃下為液態非金屬", "為電的良導體", "傳統血壓計及日光燈都含有汞"], "answer": 1, "explain": "汞在常溫常壓下是唯一的液態「金屬」元素，不是非金屬。"}, {"source": "6-1,6-2", "num": "30(*)", "category": "鹼金屬與指示劑", "q": "魔術「水點火」將鉀粒放在漏斗狀的紙裡，水變紅是因為魔術師事前就在水中加入何種物質呢？", "figKey": "", "options": ["礦物油", "酒精", "酚酞", "石蕊"], "answer": 2, "explain": "酚酞指示劑在鹼性溶液中會呈現粉紅色。"}, {"source": "6-1,6-2", "num": "35(*)", "category": "金屬與非金屬比較", "q": "金屬元素(甲)與非金屬元素(乙)在許多性質上有明顯的不同，下列何者錯誤？", "figKey": "", "options": ["甲的導熱性大部分比乙佳", "甲具有金屬光澤，能導電的石墨也有此特性", "1 大氣壓 25℃下，甲大部分為固態", "1 大氣壓 25℃下，可找到固態、液態或氣態的非金屬元素"], "answer": 1, "explain": "石墨是非金屬（碳的同素異形體），能導電但不具典型金屬光澤。"}, {"source": "6-1,6-2", "num": "37(*)", "category": "元素週期表", "q": "有關元素週期表的敘述，下列何者錯誤？", "figKey": "", "options": ["現行的週期表共有 7 個週期、18 族", "第 1 族為鹼土金屬、第 2 族為鹼金屬", "週期表中橫列為週期、縱行為族", "週期表中的元素，未來可能會繼續增加"], "answer": 1, "explain": "第 1 族為鹼金屬，第 2 族為鹼土金屬。"}, {"source": "6-1,6-2", "num": "40(*)", "category": "元素週期表【110會考】", "q": "玉芬：此元素與 As 不同族、與 Ge 不同週期。小嵐：此元素與 Te 不同族、與 Cl 不同週期。根據附圖推測，此元素原子序可能為多少？", "figKey": "pt_si_cl", "options": ["14 或 15", "15 或 16", "50 或 51", "50 或 53"], "answer": 2, "explain": "符合條件的只有最下排的 Sn(50) 與 Sb(51)。"}, {"source": "6-1,6-2", "num": "42(*)", "category": "同素異形體", "q": "若將鑽石在高溫下與氧燃燒，依照鑽石的成分推測，最可能產生下列哪一種產物？", "figKey": "", "options": ["二氧化硫", "二氧化碳", "二氧化矽", "二氧化氮"], "answer": 1, "explain": "鑽石成分為碳(C)，與氧完全燃燒產生二氧化碳(CO₂)。"}, {"source": "6-1,6-2", "num": "46(*)", "category": "金屬與水反應", "q": "有關於鈉、鉀、鐵三種金屬與水反應的結果，下列敘述何者正確？", "figKey": "", "options": ["鈉與水反應的產物會使酚酞指示劑呈無色", "三者中以鐵的反應最為激烈，並且會有燃燒的現象", "鈉、鉀與水反應時皆會產生氣體，所以在水中會有移動的情形發生", "三種金屬與水反應時皆不會產生燃燒的現象"], "answer": 2, "explain": "鈉與鉀遇水皆會產生氫氣並在水面移動，水溶液呈鹼性使酚酞變紅。"}, {"source": "6-1,6-2", "num": "50(*)", "category": "元素符號", "q": "依序書寫「鈉、鐵、銅、鋅、氯、硫、碳」的元素符號，何者完全正確？", "figKey": "", "options": ["Na、Fe、Cu、Mg、Cl、S、C", "Na、Mg、Cu、Ca、Cl、S、N", "Na、Fe、Cu、Zn、Cl、S、C", "Mg、Zn、Cu、Fe、Cl、P、C"], "answer": 2, "explain": "鈉Na、鐵Fe、銅Cu、鋅Zn、氯Cl、硫S、碳C。"}, {"source": "6-1,6-2", "num": "52(*)", "category": "元素符號", "q": "依序書寫「金、硫、鉛、矽、鎢」的元素符號，何者完全正確？", "figKey": "", "options": ["Au、S、Pb、Si、W", "Ag、S、Pb、Si、W", "Ag、Si、Pb、S、W", "Ag、S、Sb、Sa、V"], "answer": 0, "explain": "金Au、硫S、鉛Pb、矽Si、鎢W。"}, {"source": "6-1,6-2", "num": "57(*)", "category": "週期表與元素", "q": "關於週期表及其元素的特性，下列敘述何者正確？", "figKey": "", "options": ["鈉、鉀放入水中時均會浮於水面，因此鈉、鉀為同一類元素", "週期表中的元素可分為 18 族", "同一族中，均同為金屬元素或同為非金屬元素", "鈉的性質較活潑，因此保存時可將其置於水中，避免和空氣接觸"], "answer": 1, "explain": "現行週期表共分為 18 族。"}, {"source": "6-1,6-2", "num": "58(*)", "category": "元素符號", "q": "銅、鈣、氯這三個元素符號，皆以 C 為第一個字母，請問在大寫字母後面另加哪些小寫字母？", "figKey": "", "options": ["銅：l；鈣：u；氯：a", "銅：u；鈣：a；氯：l", "銅：a；鈣：u；氯：l", "銅：l；鈣：l；氯：a"], "answer": 1, "explain": "銅 Cu、鈣 Ca、氯 Cl。"}, {"source": "6-1,6-2", "num": "61(*)", "category": "元素週期表", "q": "附圖為部分的元素週期表，標示有甲～辛八種元素，請問其中何者屬於非金屬元素？", "figKey": "pt_jia_xin", "options": ["甲丙丁", "甲丙丁戊", "乙戊己庚辛", "甲丙丁庚辛"], "answer": 2, "explain": "右側區域的乙戊己庚辛屬於非金屬元素。"}, {"source": "6-1,6-2", "num": "63(*)", "category": "鹼金屬性質", "q": "關於鹼金屬的敘述，下列何者正確？", "figKey": "", "options": ["鈹、鎂、鈣屬於鹼金屬", "位於週期表中的第 1 週期", "鹼金屬與水反應後的水溶液呈酸性", "與水反應會放出大量的熱"], "answer": 3, "explain": "鹼金屬位於第 1 族，與水反應放熱並產生鹼性溶液。"}, {"source": "6-1,6-2", "num": "64(*)", "category": "鹼金屬性質", "q": "關於鹼金屬的性質，下列敘述何者正確？", "figKey": "", "options": ["燃燒後的產物，溶在水中會使石蕊試紙變紅色", "在地殼中含量相當豐富，為所有元素之冠", "第 1 族的所有元素皆為鹼金屬", "投入水中，將產生劇烈的化學變化"], "answer": 3, "explain": "第 1 族中的氫是非金屬，不是鹼金屬；鹼金屬投入水中會劇烈反應。"}, {"source": "6-1,6-2", "num": "65(*)", "category": "金屬活性", "q": "若根據與水在 25℃下發生反應的程度來分類，則鎳、鐵、鋁、鈉、鉀五種元素如何分類較為合理？", "figKey": "", "options": ["鎳、鐵歸為一類；鋁、鈉、鉀歸為一類", "鐵、鋁歸為一類；鎳、鈉、鉀歸為一類", "鎳、鐵、鋁歸為一類；鈉、鉀歸為一類", "鎳、鐵、鋁、鈉歸為一類；鉀歸為一類"], "answer": 2, "explain": "鈉、鉀在常溫下可與冷水劇烈反應；鎳、鐵、鋁則幾乎不反應。"}, {"source": "6-1,6-2", "num": "66(*)", "category": "元素週期表", "q": "下列哪一組元素不屬於同一族？", "figKey": "", "options": ["Li、K", "Mg、Be", "C、O", "Cl、Br"], "answer": 2, "explain": "C 屬於第 14 族，O 屬於第 16 族。"}, {"source": "6-1,6-2", "num": "67(*)", "category": "元素週期表", "q": "下列哪一組元素在化學性質上最相似？", "figKey": "", "options": ["鋰、鈹、硼", "鎳、鉻、鋅", "金、銀、銅、鐵", "氟、氯、溴"], "answer": 3, "explain": "氟、氯、溴同屬第 17 族（鹵素），化學性質相似。"}, {"source": "6-3~6-4", "num": "3(*)", "category": "純物質與混合物【114會考】", "q": "小志將硫磺(元素)、笑氣(化合物)、花崗岩(混合物)舉例，各例子所含原子種類多寡的比較，下列何者正確？", "figKey": "", "options": ["笑氣＞硫磺", "硫磺＞笑氣", "硫磺＞花崗岩", "三個例子都一樣多"], "answer": 0, "explain": "硫磺(S)只含 1 種原子，笑氣(N₂O)含 2 種原子，故笑氣＞硫磺。"}, {"source": "6-3~6-4", "num": "4(*)", "category": "分子模型", "q": "若以空心白球表示氧原子、實心黑球表示碳原子，則一氧化碳(CO)的分子由幾個原子組成？", "figKey": "", "options": ["2 個氧原子", "1 個碳原子與 1 個氧原子", "1 個碳原子與 2 個氧原子", "2 個碳原子與 1 個氧原子"], "answer": 1, "explain": "一氧化碳化學式為 CO，由 1 個碳原子與 1 個氧原子組成。"}, {"source": "6-3~6-4", "num": "6(*)", "category": "道耳頓原子說", "q": "有關道耳頓原子說的內容，下列敘述何者錯誤？", "figKey": "", "options": ["元素與化合物都是由原子組成", "不同的原子有不同的大小和質量", "原子可分割成更小的粒子", "化學反應產生的新物質是原子重新排列組合而成的"], "answer": 2, "explain": "道耳頓原子說認為原子「不可」再分割。"}, {"source": "6-3~6-4", "num": "7(*)", "category": "化學式寫法", "q": "下列各物質的化學式寫法，何者正確？", "figKey": "", "options": ["二氧化錳：MnO", "水：h2O", "氧化鎂：MgO", "氧化銅：OCu"], "answer": 2, "explain": "二氧化錳為 MnO₂，水為 H₂O，氧化銅為 CuO，只有氧化鎂 MgO 正確。"}, {"source": "6-3~6-4", "num": "9(*)", "category": "原子結構", "q": "附圖中甲為原子核，乙為核外電子，丙為質子(+)，丁為中子(0)，下列敘述何者錯誤？", "figKey": "atom_91", "options": ["甲的質量幾乎等於整個原子的質量", "乙和丙的質量相差極大", "乙和丙所帶電性相反", "甲和丁所帶電性相同"], "answer": 3, "explain": "甲（原子核）帶正電，丁（中子）不帶電，電性不同。"}, {"source": "6-3~6-4", "num": "10(*)", "category": "原子符號", "q": "鈉的元素符號為 Na，則左上角 23 及左下角 11 分別代表什麼？", "figKey": "", "options": ["質子數；電子數", "電子數；中子數", "質量數；中子數", "質量數；質子數"], "answer": 3, "explain": "元素符號左上角為質量數(23)，左下角為質子數/原子序(11)。"}, {"source": "6-3~6-4", "num": "17(*)", "category": "原子結構模型", "q": "關於附圖所示之原子（紅球質子2個、灰球中子4個、黑球電子2個），下列敘述何者錯誤？", "figKey": "atom_he6", "options": ["原子序＝2", "質量數＝6", "中子數＝2", "為電中性"], "answer": 2, "explain": "圖中中子（灰球）數量為 4 個，並非 2 個。"}, {"source": "6-3~6-4", "num": "20(*)", "category": "質量數計算【103會考】", "q": "「雌黃」含三硫化二砷(As₂S₃)，已知硫的質子數與中子數均為 16，三硫化二砷之質量數總和為 246，砷的質量數應為多少？", "figKey": "", "options": ["75", "99", "150", "198"], "answer": 0, "explain": "硫質量數 32，3 個硫為 96。246 - 96 = 150，除以 2 得砷質量數為 75。"}, {"source": "6-3~6-4", "num": "48(*)", "category": "物質分類", "q": "附圖為物質分類樹狀圖，下列敘述何者正確？", "figKey": "classify_tree", "options": ["甲為混合物", "乙為純物質", "丙可能為氧氣", "丁可能為黃銅"], "answer": 2, "explain": "甲為純物質，乙為混合物；丙屬於元素，可能為氧氣。"}, {"source": "6-3~6-4", "num": "66(*)", "category": "化學反應實驗", "q": "卜利士力以凸透鏡將陽光聚焦在紅色氧化汞上（氧化汞→汞＋氧），如附圖所示，下列敘述何者錯誤？", "figKey": "hgo_exp", "options": ["此反應為化學變化", "氧化汞是純物質", "氧化汞是元素", "汞與氧無法再用一般化學方法分解出其他物質"], "answer": 2, "explain": "氧化汞可分解出汞與氧，故為化合物而非元素。"}, {"source": "6-3~6-4", "num": "71(*)", "category": "物質分類【107會考】", "q": "附圖中灰色範圍包含氧化物，且屬於純物質的一種，灰色範圍最可能為何？", "figKey": "venn_oxide", "options": ["元素", "化合物", "混合物", "聚合物"], "answer": 1, "explain": "氧化物屬於化合物的一種，且化合物屬於純物質。"}, {"source": "6-3~6-4", "num": "80(*)", "category": "物質分類", "q": "卜利士力利用凸透鏡將陽光會聚在紅色氧化汞上得到汞和氧氣，下列敘述何者錯誤？", "figKey": "hgo_exp", "options": ["氧化汞為化合物", "定壓下，氧化汞的熔點為一定值", "此為化學反應", "汞和氧氣為純物質，氧化汞為混合物"], "answer": 3, "explain": "氧化汞是純物質（化合物），不是混合物。"}, {"source": "6-3~6-4", "num": "100(*)", "category": "氣體分類【110會考補考】", "q": "阿彥將氣體分類如附圖所示，關於其中甲、乙、丙、丁所填入的內容，下列何者合理？", "figKey": "gas_tree", "options": ["甲是雙原子，丙是臭氧", "甲是多原子，丙是甲烷", "乙是混合物，丁是空氣", "乙是化合物，丁是氨氣"], "answer": 3, "explain": "乙為化合物，氨氣(NH₃)是常見的多原子化合物氣體。"}]
+    };
+    const _usedQuizIndices = { medium: [], large: [] };
+
+    function generateMathQuestion(tier) {
+      const pool = QUESTION_BANK[tier] || QUESTION_BANK.medium;
+      if (_usedQuizIndices[tier].length >= pool.length) _usedQuizIndices[tier] = [];
+      const avail = [];
+      for (let i = 0; i < pool.length; i++) {
+        if (!_usedQuizIndices[tier].includes(i)) avail.push(i);
+      }
+      const idx = avail[Math.floor(Math.random() * avail.length)];
+      _usedQuizIndices[tier].push(idx);
+      const item = pool[idx];
+      return {
+        source: item.source,
+        num: item.num,
+        category: item.category,
+        q: item.q,
+        figKey: item.figKey || '',
+        options: item.options,
+        answer: item.answer,
+        explain: item.explain
+      };
+    }
+
+    class SoundEngine {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+      }
+      ensureCtx() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+      }
+      playRefereeBell() {
+        if (this.muted) return;
+        this.ensureCtx();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        [1046.5, 1567.98, 2093.0, 2637.02].forEach((freq, idx) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = idx === 0 ? 'triangle' : 'sine';
+          osc.frequency.setValueAtTime(freq, now);
+          const peak = idx === 0 ? 0.24 : 0.09 / (idx * 0.7);
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(peak, now + 0.012);
+          gain.gain.exponentialRampToValueAtTime(0.0008, now + 1.15);
+          osc.connect(gain).connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 1.2);
+        });
+      }
+      playThrow(size = 'small') {
+        if (this.muted) return;
+        this.ensureCtx();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        const base = size === 'large' ? 220 : size === 'medium' ? 320 : 460;
+        osc.frequency.setValueAtTime(base, now);
+        osc.frequency.exponentialRampToValueAtTime(base * 1.8, now + 0.14);
+        gain.gain.setValueAtTime(0.14, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+        osc.connect(gain).connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.17);
+      }
+      playSplash(hitBoat = false, size = 'small') {
+        if (this.muted) return;
+        this.ensureCtx();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const bufferSize = this.ctx.sampleRate * (hitBoat ? 0.28 : 0.18);
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.4));
+        }
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buffer;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(hitBoat ? 950 : 1600, now);
+        filter.Q.setValueAtTime(0.9, now);
+
+        const gain = this.ctx.createGain();
+        const vol = size === 'large' ? 0.35 : size === 'medium' ? 0.24 : 0.14;
+        gain.gain.setValueAtTime(vol, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + (hitBoat ? 0.28 : 0.18));
+
+        noise.connect(filter).connect(gain).connect(this.ctx.destination);
+        noise.start(now);
+      }
+      playCorrect() {
+        if (this.muted) return;
+        this.ensureCtx();
+        if (!this.ctx) return;
+        [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+          const now = this.ctx.currentTime + idx * 0.07;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(0.14, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+          osc.connect(gain).connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.24);
+        });
+      }
+      playWrong() {
+        if (this.muted) return;
+        this.ensureCtx();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(220, now);
+        osc.frequency.linearRampToValueAtTime(140, now + 0.25);
+        gain.gain.setValueAtTime(0.12, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+        osc.connect(gain).connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.3);
+      }
+      playRestock() {
+        if (this.muted) return;
+        this.ensureCtx();
+        if (!this.ctx) return;
+        [587.33, 880].forEach((freq, i) => {
+          const now = this.ctx.currentTime + i * 0.09;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(0.14, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+          osc.connect(gain).connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.27);
+        });
+      }
+      playFanfare() {
+        if (this.muted) return;
+        this.ensureCtx();
+        if (!this.ctx) return;
+        const notes = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5];
+        const times = [0, 0.12, 0.24, 0.38, 0.56, 0.72];
+        notes.forEach((freq, i) => {
+          const now = this.ctx.currentTime + times[i];
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(0.16, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+          osc.connect(gain).connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.35);
+        });
+      }
+    }
+
+    const sound = new SoundEngine();
+
+    const BALLOON_SPECS = {
+      small: { label: '小水球', points: 1, radius: 11, gravityScale: 1.0, color: '#38bdf8', highlight: '#e0f2fe' },
+      medium: { label: '中水球', points: 80, radius: 18, gravityScale: 1.05, color: '#10b981', highlight: '#d1fae5' },
+      large: { label: '大水球', points: 200, radius: 26, gravityScale: 1.12, color: '#f59e0b', highlight: '#fef3c7' }
+    };
+
+    const GAME_DURATION = 8 * 60;
+    const RESTOCK_INTERVAL = 20;
+    const RESTOCK_AMOUNT = 10;
+
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const LOGICAL_W = 1280;
+    const LOGICAL_H = 720;
+
+    let selectedStartTeam = 'blue';
+    let selectedStartMode = 'online';
+
+    const net = {
+      peer: null,
+      hostConn: null,
+      conns: new Map(),
+      players: new Map(),
+      role: 'none',
+      roomCode: '',
+      sessionId: '',
+      connected: false,
+      connectTimeout: null,
+      retryTimer: null,
+      heartbeatTimer: null,
+      lastHostBeat: 0,
+      connToken: 0,
+      syncAcc: 0
+    };
+
+    const PEER_ICE_CONFIG = {
+      iceServers: [
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun1.l.google.com:19302' }
+      ]
+    };
+
+    function normalizeRoomCode(raw) {
+      return (raw || '')
+        .replace(/[\uFF01-\uFF5E]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+        .replace(/\u3000/g, ' ')
+        .trim()
+        .replace(/\s+/g, '')
+        .toLowerCase();
+    }
+
+    function toPeerHostId(roomCode) {
+      const bytes = new TextEncoder().encode(roomCode);
+      const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+      if (hex.length <= 48) {
+        return `dbroom-strict-${hex}-host`;
+      }
+      let h1 = 0x811c9dc5;
+      let h2 = 0x01000193;
+      for (const b of bytes) {
+        h1 ^= b;
+        h1 = Math.imul(h1, 0x01000193) >>> 0;
+        h2 = (Math.imul(h2, 33) ^ b) >>> 0;
+      }
+      return `dbroom-strict-${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}-${bytes.length}-host`;
+    }
+
+    function showRoomLock(title, desc, { icon = '🔗', showRetry = false } = {}) {
+      const overlay = document.getElementById('roomLockOverlay');
+      if (!overlay) return;
+      document.getElementById('roomLockIcon').textContent = icon;
+      document.getElementById('roomLockTitle').textContent = title;
+      document.getElementById('roomLockDesc').textContent = desc;
+      document.getElementById('roomLockRetryBtn').classList.toggle('hidden', !showRetry);
+      overlay.classList.remove('hidden');
+    }
+
+    function hideRoomLock() {
+      const overlay = document.getElementById('roomLockOverlay');
+      if (overlay) overlay.classList.add('hidden');
+    }
+
+    function isOnlineLocked() {
+      return state.mode === 'online' && !net.connected;
+    }
+
+    function getRosterCounts() {
+      let blue = 0;
+      let green = 0;
+      for (const p of net.players.values()) {
+        if (p.team === 'blue') blue += 1;
+        else if (p.team === 'green') green += 1;
+      }
+      return { total: net.players.size, blue, green };
+    }
+
+    function updateNetBadge(text, stateClass = 'text-emerald-300 border-emerald-400/40') {
+      const badge = document.getElementById('netStatusBadge');
+      const label = document.getElementById('netStatusText');
+      if (!badge || !label) return;
+      badge.className = `flex items-center gap-1 bg-slate-900/85 border rounded-xl px-2 py-1 text-[11px] font-bold ${stateClass}`;
+      label.textContent = text;
+    }
+
+    function cleanupNet() {
+      net.connToken += 1;
+      if (net.connectTimeout) { clearTimeout(net.connectTimeout); net.connectTimeout = null; }
+      if (net.retryTimer) { clearTimeout(net.retryTimer); net.retryTimer = null; }
+      if (net.heartbeatTimer) { clearInterval(net.heartbeatTimer); net.heartbeatTimer = null; }
+      for (const c of net.conns.values()) {
+        try { c.close(); } catch (_) {}
+      }
+      net.conns.clear();
+      net.players.clear();
+      if (net.hostConn) {
+        try { net.hostConn.close(); } catch (_) {}
+        net.hostConn = null;
+      }
+      if (net.peer) {
+        try { net.peer.destroy(); } catch (_) {}
+        net.peer = null;
+      }
+      net.role = 'none';
+      net.sessionId = '';
+      net.connected = false;
+      net.syncAcc = 0;
+    }
+
+    function buildFullSyncPayload() {
+      const counts = getRosterCounts();
+      const blueCountText = state.mode === 'online' ? `${counts.blue}` : '同機';
+      const greenCountText = state.mode === 'online' ? `${counts.green}` : '同機';
+      document.getElementById('blueTeamTitle').textContent = state.mode === 'online' ? `藍龍隊 (${blueCountText})` : '藍龍隊';
+      document.getElementById('greenTeamTitle').textContent = state.mode === 'online' ? `綠龍隊 (${greenCountText})` : '綠龍隊';
+      document.getElementById('modalBlueCount').textContent = `${counts.blue}`;
+      document.getElementById('modalGreenCount').textContent = `${counts.green}`;
+
+      if (state.mode === 'online' && net.connected) {
+        const roleTag = net.role === 'host' ? '房主' : '連線';
+        updateNetBadge(`${roleTag}・${net.roomCode} (${counts.total})`, 'text-emerald-300 border-emerald-400/60');
+      }
+
+      return {
+        type: 'sync_state',
+        roomCode: net.roomCode,
+        sessionId: net.sessionId,
+        raceStarted: state.raceStarted,
+        paused: state.paused,
+        gameOver: state.gameOver,
+        timeLeft: state.timeLeft,
+        restockTimer: state.restockTimer,
+        roster: Array.from(net.players.values()),
+        counts,
+        teams: {
+          blue: {
+            score: state.teams.blue.score,
+            small: state.teams.blue.small,
+            medium: state.teams.blue.medium,
+            large: state.teams.blue.large,
+            thrown: state.teams.blue.thrown,
+            hits: state.teams.blue.hits
+          },
+          green: {
+            score: state.teams.green.score,
+            small: state.teams.green.small,
+            medium: state.teams.green.medium,
+            large: state.teams.green.large,
+            thrown: state.teams.green.thrown,
+            hits: state.teams.green.hits
+          }
+        }
+      };
+    }
+
+    function broadcastNet(payload, excludePeerId = null) {
+      const stamped = { ...payload, roomCode: net.roomCode, sessionId: net.sessionId };
+      if (net.role === 'host') {
+        for (const [pid, c] of net.conns.entries()) {
+          if (pid === excludePeerId) continue;
+          if (c && c.open) {
+            try { c.send(stamped); } catch (_) {}
+          }
+        }
+      } else if (net.role === 'guest' && net.hostConn && net.hostConn.open) {
+        try { net.hostConn.send(stamped); } catch (_) {}
+      }
+    }
+
+    function renderRankingTable() {
+      const tbody = document.getElementById('rankingTableBody');
+      const meta = document.getElementById('rankingMeta');
+      if (!tbody) return;
+      let list = [];
+      if (state.mode === 'online' && net.players.size > 0) {
+        list = Array.from(net.players.values()).map(p => ({
+          studentId: p.studentId || '未填',
+          name: p.name || '玩家',
+          team: p.team === 'green' ? 'green' : 'blue',
+          score: p.score || 0,
+          correct: p.correct || 0
+        }));
+      } else {
+        list = [
+          {
+            studentId: state.studentId || '未填',
+            name: `${state.playerName || '玩家 1'}（${state.playerTeam === 'green' ? '綠龍隊' : '藍龍隊'}）`,
+            team: state.playerTeam,
+            score: state.localScore || state.teams[state.playerTeam].score,
+            correct: state.localCorrect || 0
+          },
+          {
+            studentId: '-',
+            name: state.playerTeam === 'green' ? '藍龍隊（對手）' : '綠龍隊（對手）',
+            team: state.playerTeam === 'green' ? 'blue' : 'green',
+            score: state.teams[state.playerTeam === 'green' ? 'blue' : 'green'].score,
+            correct: 0
+          }
+        ];
+      }
+      list.sort((a, b) => (b.score - a.score) || (b.correct - a.correct));
+      if (meta) meta.textContent = `共 ${list.length} 人`;
+      tbody.innerHTML = '';
+      list.forEach((p, idx) => {
+        const rank = idx + 1;
+        const medal = rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : `${rank}`;
+        const teamLabel = p.team === 'green'
+          ? '<span class="text-emerald-300 font-bold">🟢 綠龍</span>'
+          : '<span class="text-sky-300 font-bold">🔵 藍龍</span>';
+        const tr = document.createElement('tr');
+        tr.className = rank === 1 ? 'bg-amber-500/15' : (idx % 2 === 1 ? 'bg-white/5' : '');
+        tr.innerHTML = `
+          <td class="px-2 py-1.5 font-black whitespace-nowrap">${medal}</td>
+          <td class="px-2 py-1.5 font-mono text-cyan-200 whitespace-nowrap">${p.studentId}</td>
+          <td class="px-2 py-1.5 font-bold whitespace-nowrap">${p.name}</td>
+          <td class="px-2 py-1.5 whitespace-nowrap">${teamLabel}</td>
+          <td class="px-2 py-1.5 text-right font-mono font-black text-amber-300">${p.score}</td>
+          <td class="px-2 py-1.5 text-right font-mono text-emerald-300">${p.correct}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function renderGameOverSummary() {
+      const b = state.teams.blue;
+      const g = state.teams.green;
+      const titleEl = document.getElementById('winnerTitle');
+      const subEl = document.getElementById('winnerSubtitle');
+
+      if (b.score === g.score) {
+        titleEl.textContent = '🤝 8 分鐘時間到・平手！';
+        titleEl.className = 'text-xl sm:text-3xl font-black text-amber-300 mb-1';
+        subEl.textContent = `藍龍隊 ${b.score} 分 vs 綠龍隊 ${g.score} 分`;
+      } else if (b.score > g.score) {
+        titleEl.textContent = '🔵 藍龍隊時間到獲勝！';
+        titleEl.className = 'text-xl sm:text-3xl font-black text-sky-300 mb-1';
+        subEl.textContent = `藍龍隊 ${b.score} 分 vs 綠龍隊 ${g.score} 分`;
+      } else {
+        titleEl.textContent = '🟢 綠龍隊時間到獲勝！';
+        titleEl.className = 'text-xl sm:text-3xl font-black text-emerald-300 mb-1';
+        subEl.textContent = `綠龍隊 ${g.score} 分 vs 藍龍隊 ${b.score} 分`;
+      }
+
+      const bAcc = b.thrown ? Math.round((b.hits / b.thrown) * 100) : 0;
+      const gAcc = g.thrown ? Math.round((g.hits / g.thrown) * 100) : 0;
+      document.getElementById('endBlueScore').textContent = `${b.score} 分`;
+      document.getElementById('endBlueStats').textContent = `投擲 ${b.thrown} 顆・命中 ${b.hits} (${bAcc}%)`;
+      document.getElementById('endGreenScore').textContent = `${g.score} 分`;
+      document.getElementById('endGreenStats').textContent = `投擲 ${g.thrown} 顆・命中 ${g.hits} (${gAcc}%)`;
+      renderRankingTable();
+    }
+
+    function applySyncState(msg) {
+      if (msg.roomCode && msg.roomCode !== net.roomCode) return;
+      net.lastHostBeat = Date.now();
+
+      if (typeof msg.raceStarted === 'boolean') state.raceStarted = msg.raceStarted;
+      if (typeof msg.paused === 'boolean') {
+        state.paused = msg.paused;
+        document.getElementById('pauseBtn').textContent = state.paused ? '繼續' : '暫停';
+      }
+      if (typeof msg.timeLeft === 'number') state.timeLeft = msg.timeLeft;
+      if (typeof msg.restockTimer === 'number') state.restockTimer = msg.restockTimer;
+
+      if (Array.isArray(msg.roster)) {
+        net.players.clear();
+        for (const p of msg.roster) {
+          if (p && p.id) net.players.set(p.id, p);
+        }
+      }
+      for (const t of ['blue', 'green']) {
+        if (msg.teams && msg.teams[t]) {
+          state.teams[t].score = msg.teams[t].score;
+          state.teams[t].small = msg.teams[t].small;
+          state.teams[t].medium = msg.teams[t].medium;
+          state.teams[t].large = msg.teams[t].large;
+          if (typeof msg.teams[t].thrown === 'number') state.teams[t].thrown = msg.teams[t].thrown;
+          if (typeof msg.teams[t].hits === 'number') state.teams[t].hits = msg.teams[t].hits;
+        }
+      }
+      if (typeof msg.gameOver === 'boolean') {
+        state.gameOver = msg.gameOver;
+        if (state.gameOver) renderGameOverSummary();
+        document.getElementById('gameOverModal').classList.toggle('hidden', !state.gameOver);
+      }
+      syncHUD();
+    }
+
+    function handleHostMessage(senderId, msg) {
+      if (!msg || typeof msg !== 'object') return;
+      if (msg.roomCode !== net.roomCode) return;
+
+      if (msg.type === 'ping') {
+        const c = net.conns.get(senderId);
+        if (c && c.open) c.send({ type: 'pong', roomCode: net.roomCode, sessionId: net.sessionId });
+        return;
+      }
+
+      if (msg.type === 'join') {
+        const counts = getRosterCounts();
+        const requestedTeam = msg.team === 'green' ? 'green' : 'blue';
+        const teamCount = requestedTeam === 'blue' ? counts.blue : counts.green;
+        const otherTeam = requestedTeam === 'blue' ? 'green' : 'blue';
+        const otherCount = otherTeam === 'blue' ? counts.blue : counts.green;
+
+        if (counts.total >= MAX_ROOM_PLAYERS) {
+          const c = net.conns.get(senderId);
+          if (c && c.open) c.send({ type: 'room_full', roomCode: net.roomCode, reason: '房間已達 50 人上限' });
+          return;
+        }
+        let assignedTeam = requestedTeam;
+        if (teamCount >= MAX_TEAM_PLAYERS) {
+          if (otherCount >= MAX_TEAM_PLAYERS) {
+            const c = net.conns.get(senderId);
+            if (c && c.open) c.send({ type: 'room_full', roomCode: net.roomCode, reason: '兩隊皆已達 50 人上限' });
+            return;
+          }
+          assignedTeam = otherTeam;
+        }
+
+        net.players.set(senderId, {
+          id: senderId,
+          studentId: (msg.studentId || '未填').slice(0, 20),
+          name: (msg.name || '玩家').slice(0, 16),
+          team: assignedTeam,
+          score: 0,
+          correct: 0
+        });
+
+        const c = net.conns.get(senderId);
+        if (c && c.open) {
+          c.send({
+            type: 'welcome',
+            roomCode: net.roomCode,
+            sessionId: net.sessionId,
+            assignedTeam,
+            payload: buildFullSyncPayload()
+          });
+        }
+        broadcastNet(buildFullSyncPayload());
+        showToast(`${msg.name || '玩家'} 加入${assignedTeam === 'blue' ? '藍龍隊' : '綠龍隊'}（${net.players.size}/${MAX_ROOM_PLAYERS}）`);
+        syncHUD();
+      } else if (msg.type === 'race_start') {
+        ringRefereeBell(false, senderId);
+      } else if (msg.type === 'launch') {
+        const { attackerTeam, targetTeam, impactPoint, size } = msg;
+        if (state.teams[attackerTeam] && state.teams[attackerTeam][size] > 0) {
+          launchDirectHitBalloon(attackerTeam, targetTeam, impactPoint, size, true, senderId);
+        }
+      } else if (msg.type === 'quiz_reward') {
+        const { team, tier } = msg;
+        if (state.teams[team] && (tier === 'medium' || tier === 'large')) {
+          state.teams[team][tier] += 1;
+          state.teams[team].selectedSize = tier;
+          if (net.players.has(senderId)) {
+            net.players.get(senderId).correct = (net.players.get(senderId).correct || 0) + 1;
+          }
+          broadcastNet(buildFullSyncPayload());
+          syncHUD();
+        }
+      } else if (msg.type === 'pause') {
+        state.paused = Boolean(msg.paused);
+        document.getElementById('pauseBtn').textContent = state.paused ? '繼續' : '暫停';
+        broadcastNet(buildFullSyncPayload());
+      } else if (msg.type === 'restart') {
+        resetGameLocal(true);
+        broadcastNet(buildFullSyncPayload());
+      }
+    }
+
+    function handleGuestMessage(msg) {
+      if (!msg || typeof msg !== 'object') return;
+      if (msg.roomCode !== net.roomCode) return;
+      net.lastHostBeat = Date.now();
+
+      if (msg.type === 'pong') return;
+
+      if (msg.type === 'room_full') {
+        cleanupNet();
+        state.started = false;
+        updateNetBadge('房間已滿', 'text-rose-300 border-rose-400/50');
+        showRoomLock('房間人數已滿', msg.reason || '此房間已達 50 人上限，請更換房號。', { icon: '🚫', showRetry: false });
+      } else if (msg.type === 'welcome') {
+        if (net.connectTimeout) { clearTimeout(net.connectTimeout); net.connectTimeout = null; }
+        net.connected = true;
+        net.sessionId = msg.sessionId || '';
+        if (msg.assignedTeam === 'blue' || msg.assignedTeam === 'green') {
+          state.playerTeam = msg.assignedTeam;
+        }
+        if (msg.payload) applySyncState(msg.payload);
+        state.started = true;
+        hideRoomLock();
+        const counts = getRosterCounts();
+        updateNetBadge(`連線・${net.roomCode} (${counts.total}/${MAX_ROOM_PLAYERS})`, 'text-emerald-300 border-emerald-400/60');
+        showToast(`✅ 已同步進入房間 ${net.roomCode}`, 2600);
+      } else if (msg.type === 'sync_state') {
+        applySyncState(msg);
+        const counts = getRosterCounts();
+        updateNetBadge(`連線・${net.roomCode} (${counts.total}/${MAX_ROOM_PLAYERS})`, 'text-emerald-300 border-emerald-400/60');
+      } else if (msg.type === 'race_start') {
+        ringRefereeBell(true);
+      } else if (msg.type === 'launch_anim') {
+        const { attackerTeam, targetTeam, impactPoint, size } = msg;
+        spawnPreviewBalloon(attackerTeam, targetTeam, impactPoint, size);
+      }
+    }
+
+    function startGuestHeartbeat(token, roomCode) {
+      if (net.heartbeatTimer) clearInterval(net.heartbeatTimer);
+      net.lastHostBeat = Date.now();
+      net.heartbeatTimer = setInterval(() => {
+        if (token !== net.connToken || net.role !== 'guest' || !net.connected) return;
+        if (net.hostConn && net.hostConn.open) {
+          try { net.hostConn.send({ type: 'ping', roomCode }); } catch (_) {}
+        }
+        if (Date.now() - net.lastHostBeat > 10000) {
+          net.connected = false;
+          updateNetBadge('同步中斷', 'text-amber-300 border-amber-400/50');
+          showRoomLock(`與房間 ${roomCode} 連線中斷`, '正在自動重新連回同一個遊戲畫面...', { icon: '📡', showRetry: true });
+          connectToRoom(roomCode, 0);
+        }
+      }, 3000);
+    }
+
+    function connectToRoom(rawRoomCode, attempt = 0) {
+      cleanupNet();
+      const token = net.connToken;
+      const roomCode = normalizeRoomCode(rawRoomCode);
+
+      if (!roomCode) {
+        updateNetBadge('未設房號', 'text-amber-300 border-amber-400/50');
+        showRoomLock('請輸入房間號碼', '連線模式必須輸入房間號碼，才能確保進入同一個遊戲畫面。', { icon: '⚠️', showRetry: false });
+        return;
+      }
+
+      if (typeof Peer === 'undefined') {
+        updateNetBadge('連線元件失效', 'text-rose-300 border-rose-400/50');
+        showRoomLock('無法載入連線元件', '請確認網路連線正常後重試（不會自動進入不同步的單機畫面）。', { icon: '❌', showRetry: true });
+        return;
+      }
+
+      net.roomCode = roomCode;
+      document.getElementById('drawerRoomLabel').textContent = `房號：${roomCode}`;
+      updateNetBadge(`連線中 ${roomCode}`, 'text-sky-300 border-sky-400/50');
+      showRoomLock(
+        `正在加入房間：${roomCode}`,
+        attempt > 0
+          ? `正在重試同步連線（第 ${attempt + 1}/4 次），確認同房後將自動進入畫面...`
+          : '正在驗證房號並同步同一個遊戲畫面...',
+        { icon: '🔗', showRetry: false }
+      );
+
+      const hostId = toPeerHostId(roomCode);
+      const scheduleRetryOrLock = (reason) => {
+        if (token !== net.connToken) return;
+        net.connected = false;
+        if (attempt < 3) {
+          showRoomLock(`房間 ${roomCode} 連線重試中`, `${reason}（1.5 秒後進行第 ${attempt + 2}/4 次連線）`, { icon: '⏳', showRetry: false });
+          net.retryTimer = setTimeout(() => {
+            if (token === net.connToken) connectToRoom(roomCode, attempt + 1);
+          }, 1500);
+        } else {
+          updateNetBadge('連線失敗', 'text-rose-300 border-rose-400/50');
+          showRoomLock(
+            `無法同步至房間 ${roomCode}`,
+            `${reason}。為避免進入不同步的畫面，已鎖定操作，請點擊重新連線。`,
+            { icon: '🔒', showRetry: true }
+          );
+        }
+      };
+
+      let hostPeer;
+      try {
+        hostPeer = new Peer(hostId, { debug: 0, config: PEER_ICE_CONFIG });
+      } catch (err) {
+        scheduleRetryOrLock('目前瀏覽器環境阻擋了即時連線');
+        return;
+      }
+      net.peer = hostPeer;
+      net.role = 'host';
+
+      net.connectTimeout = setTimeout(() => {
+        if (token === net.connToken && !net.connected) {
+          scheduleRetryOrLock('連線逾時');
+        }
+      }, 8000);
+
+      hostPeer.on('open', (myId) => {
+        if (token !== net.connToken) return;
+        if (net.connectTimeout) { clearTimeout(net.connectTimeout); net.connectTimeout = null; }
+        net.connected = true;
+        net.sessionId = `${roomCode}-${Date.now()}`;
+        net.players.set(myId, { id: myId, studentId: state.studentId, name: state.playerName, team: state.playerTeam, score: 0, correct: 0 });
+        state.started = true;
+        hideRoomLock();
+        updateNetBadge(`房主・${roomCode} (1)`, 'text-emerald-300 border-emerald-400/60');
+        showToast(`🏠 已建立房間 ${roomCode}，其他輸入相同房號的玩家將進入此畫面！`, 3500);
+        syncHUD();
+      });
+
+      hostPeer.on('connection', (incomingConn) => {
+        if (token !== net.connToken) return;
+        const counts = getRosterCounts();
+        if (counts.total >= MAX_ROOM_PLAYERS) {
+          incomingConn.on('open', () => {
+            incomingConn.send({ type: 'room_full', roomCode: net.roomCode, reason: '房間已達 50 人上限' });
+            setTimeout(() => { try { incomingConn.close(); } catch (_) {} }, 300);
+          });
+          return;
+        }
+        net.conns.set(incomingConn.peer, incomingConn);
+        incomingConn.on('data', (msg) => handleHostMessage(incomingConn.peer, msg));
+        incomingConn.on('close', () => {
+          const left = net.players.get(incomingConn.peer);
+          net.conns.delete(incomingConn.peer);
+          net.players.delete(incomingConn.peer);
+          if (left) showToast(`${left.name} 已離開房間`);
+          broadcastNet(buildFullSyncPayload());
+          syncHUD();
+        });
+      });
+
+      hostPeer.on('disconnected', () => {
+        if (token !== net.connToken) return;
+        net.connected = false;
+        showRoomLock(`房主連線中斷（房號：${roomCode}）`, '正在嘗試重新連回同步伺服器...', { icon: '📡', showRetry: true });
+        try { hostPeer.reconnect(); } catch (_) {}
+      });
+
+      hostPeer.on('error', (err) => {
+        if (token !== net.connToken) return;
+        if (err && err.type === 'unavailable-id') {
+          try { hostPeer.destroy(); } catch (_) {}
+          const guestPeer = new Peer(undefined, { debug: 0, config: PEER_ICE_CONFIG });
+          net.peer = guestPeer;
+          net.role = 'guest';
+
+          guestPeer.on('open', () => {
+            if (token !== net.connToken) return;
+            const conn = guestPeer.connect(hostId, { reliable: true, metadata: { roomCode } });
+            net.hostConn = conn;
+
+            conn.on('open', () => {
+              if (token !== net.connToken) return;
+              conn.send({
+                type: 'join',
+                roomCode,
+                studentId: state.studentId,
+                name: state.playerName,
+                team: state.playerTeam
+              });
+              startGuestHeartbeat(token, roomCode);
+            });
+
+            conn.on('data', handleGuestMessage);
+
+            conn.on('close', () => {
+              if (token !== net.connToken) return;
+              net.connected = false;
+              updateNetBadge('已斷線', 'text-amber-300 border-amber-400/50');
+              showRoomLock(`與房間 ${roomCode} 連線已中斷`, '正在自動重新連回同一個遊戲畫面...', { icon: '📡', showRetry: true });
+              net.retryTimer = setTimeout(() => {
+                if (token === net.connToken) connectToRoom(roomCode, 0);
+              }, 1500);
+            });
+
+            conn.on('error', () => {
+              scheduleRetryOrLock('與房主連線發生錯誤');
+            });
+          });
+
+          guestPeer.on('error', (gErr) => {
+            if (gErr && gErr.type === 'peer-unavailable') {
+              scheduleRetryOrLock('房主剛離開，正在重新建立或尋找同房');
+            } else {
+              scheduleRetryOrLock('無法連上同步伺服器');
+            }
+          });
+        } else {
+          scheduleRetryOrLock('連線服務暫時無法使用或被網路防火牆阻擋');
+        }
+      });
+    }
+
+    let state = createInitialState('online');
+
+    function createInitialState(mode) {
+      return {
+        mode: mode === 'pvp' ? 'pvp' : 'online',
+        timeLeft: GAME_DURATION,
+        restockTimer: RESTOCK_INTERVAL,
+        studentId: '',
+        playerName: '玩家 1',
+        playerTeam: 'blue',
+        localScore: 0,
+        localCorrect: 0,
+        started: false,
+        raceStarted: false,
+        paused: false,
+        gameOver: false,
+        quizOpen: false,
+        elapsed: 0,
+        hoverTarget: null,
+        touchPulse: null,
+        teams: {
+          blue: { score: 0, small: 20, medium: 0, large: 0, selectedSize: 'small', thrown: 0, hits: 0 },
+          green: { score: 0, small: 20, medium: 0, large: 0, selectedSize: 'small', thrown: 0, hits: 0 }
+        },
+        balloons: [],
+        particles: [],
+        ripples: [],
+        popups: [],
+        currentQuiz: null
+      };
+    }
+
+    function resizeCanvas() {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      ctx.setTransform(canvas.width / LOGICAL_W, 0, 0, canvas.height / LOGICAL_H, 0, 0);
+    }
+
+    function clientToLogical(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: ((clientX - rect.left) / rect.width) * LOGICAL_W,
+        y: ((clientY - rect.top) / rect.height) * LOGICAL_H
+      };
+    }
+
+    window.addEventListener('resize', resizeCanvas);
+    window.addEventListener('orientationchange', () => setTimeout(resizeCanvas, 120));
+    resizeCanvas();
+
+    let toastTimeout = null;
+    function showToast(msg, duration = 2600) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => el.classList.add('hidden'), duration);
+    }
+
+    function formatTime(sec) {
+      const s = Math.max(0, Math.ceil(sec));
+      const m = Math.floor(s / 60);
+      const r = s % 60;
+      return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+    }
+
+    function syncBellUI() {
+      const bellBtn = document.getElementById('refereeBellBtn');
+      const bellLabel = document.getElementById('refereeBellLabel');
+      if (!bellBtn || !bellLabel) return;
+
+      if (state.raceStarted) {
+        bellBtn.classList.remove('bell-ready', 'from-amber-400', 'to-yellow-300');
+        bellBtn.classList.add('bg-emerald-500/30', 'border', 'border-emerald-300/60', 'text-emerald-200');
+        bellLabel.textContent = '已鳴鈴開賽';
+        bellBtn.disabled = true;
+      } else {
+        bellBtn.classList.remove('bg-emerald-500/30', 'border', 'border-emerald-300/60', 'text-emerald-200');
+        bellBtn.classList.add('bell-ready', 'bg-gradient-to-r', 'from-amber-400', 'to-yellow-300', 'text-slate-950');
+        bellLabel.textContent = '裁判開始鈴';
+        bellBtn.disabled = !state.started || state.gameOver;
+      }
+    }
+
+    function ringRefereeBell(fromRemote = false, excludePeerId = null) {
+      if (state.gameOver) return;
+      if (isOnlineLocked()) {
+        showToast('🔒 尚未完成房間同步，請等待連線完成！', 2200);
+        return;
+      }
+      if (!fromRemote && state.mode === 'online' && net.role === 'guest') {
+        broadcastNet({ type: 'race_start' });
+        showToast('🔔 已送出鳴鈴請求，同步開賽中...', 1800);
+        return;
+      }
+      if (!state.started) {
+        state.started = true;
+        document.getElementById('startModal').classList.add('hidden');
+      }
+      if (state.raceStarted) return;
+
+      state.raceStarted = true;
+      state.paused = false;
+      document.getElementById('pauseBtn').textContent = '暫停';
+      sound.playRefereeBell();
+      spawnPopup(LOGICAL_W / 2, 260, '🔔 裁判鳴鈴・比賽開始！', '#fef08a');
+      showToast('🔔 裁判開始鈴響起！8 分鐘倒數正式開始！', 3200);
+
+      if (state.mode === 'online' && net.role === 'host') {
+        broadcastNet({ type: 'race_start' }, excludePeerId);
+        broadcastNet(buildFullSyncPayload());
+      }
+      syncHUD();
+    }
+
+    function syncHUD() {
+      const timerEl = document.getElementById('gameTimerDisplay');
+      if (timerEl) {
+        timerEl.textContent = formatTime(state.timeLeft);
+        timerEl.classList.toggle('text-rose-400', state.raceStarted && state.timeLeft <= 30);
+        timerEl.classList.toggle('text-amber-300', !state.raceStarted);
+        timerEl.classList.toggle('text-sky-300', state.raceStarted && state.timeLeft > 30);
+      }
+      syncBellUI();
+
+      const restockLeft = Math.max(0, state.restockTimer);
+      const pct = (restockLeft / RESTOCK_INTERVAL) * 100;
+      document.getElementById('restockBar').style.width = `${pct}%`;
+      document.getElementById('restockSec').textContent = `${Math.ceil(restockLeft)}s`;
+
+      const totalScore = state.teams.blue.score + state.teams.green.score;
+      const bluePct = totalScore > 0 ? (state.teams.blue.score / totalScore) * 100 : 50;
+      const greenPct = totalScore > 0 ? (state.teams.green.score / totalScore) * 100 : 50;
+      document.getElementById('blueRaceBar').style.width = `${bluePct}%`;
+      document.getElementById('greenRaceBar').style.width = `${greenPct}%`;
+
+      for (const team of ['blue', 'green']) {
+        const t = state.teams[team];
+        document.getElementById(`${team}Score`).textContent = t.score;
+        document.getElementById(`${team}Small`).textContent = t.small;
+        document.getElementById(`${team}Medium`).textContent = t.medium;
+        document.getElementById(`${team}Large`).textContent = t.large;
+
+        document.querySelectorAll(`.size-btn[data-team="${team}"]`).forEach(btn => {
+          const isSelected = btn.dataset.size === t.selectedSize;
+          btn.classList.toggle('ring-2', isSelected);
+          btn.classList.toggle('ring-white', isSelected);
+          btn.classList.toggle('scale-105', isSelected);
+        });
+      }
+
+      const counts = getRosterCounts();
+      const blueCountText = state.mode === 'online' ? `${counts.blue}/${MAX_TEAM_PLAYERS}` : '同機';
+      const greenCountText = state.mode === 'online' ? `${counts.green}/${MAX_TEAM_PLAYERS}` : '同機';
+      document.getElementById('blueTeamTitle').textContent = `藍龍隊 (${blueCountText})`;
+      document.getElementById('greenTeamTitle').textContent = `綠龍隊 (${greenCountText})`;
+      document.getElementById('modalBlueCount').textContent = `${counts.blue}/${MAX_TEAM_PLAYERS}`;
+      document.getElementById('modalGreenCount').textContent = `${counts.green}/${MAX_TEAM_PLAYERS}`;
+
+      if (state.mode === 'online' && net.connected) {
+        const roleTag = net.role === 'host' ? '房主' : '連線';
+        updateNetBadge(`${roleTag}・${net.roomCode} (${counts.total}/${MAX_ROOM_PLAYERS})`, 'text-emerald-300 border-emerald-400/60');
+      }
+
+      document.getElementById('blueTurnBadge').textContent = !state.raceStarted
+        ? '待裁判按鈴開始'
+        : (state.playerTeam === 'blue' ? '你的隊伍・點綠船直擊' : '點擊綠船直接命中');
+      document.getElementById('greenTurnBadge').textContent = !state.raceStarted
+        ? '待裁判按鈴開始'
+        : (state.playerTeam === 'green' ? '你的隊伍・點藍船直擊' : '點擊藍船直接命中');
+
+      const allowBlueQuiz = state.mode === 'pvp' || state.playerTeam === 'blue';
+      const allowGreenQuiz = state.mode === 'pvp' || state.playerTeam === 'green';
+
+      ['blueQuizMed', 'blueQuizLarge'].forEach(id => {
+        const el = document.getElementById(id);
+        el.disabled = !allowBlueQuiz;
+        el.classList.toggle('opacity-50', !allowBlueQuiz);
+      });
+      ['greenQuizMed', 'greenQuizLarge'].forEach(id => {
+        const el = document.getElementById(id);
+        el.disabled = !allowGreenQuiz;
+        el.classList.toggle('opacity-50', !allowGreenQuiz);
+      });
+
+      const oppName = state.playerTeam === 'blue' ? '綠龍隊' : '藍龍隊';
+      const canQuickHit = state.mode === 'online' && state.raceStarted;
+      document.getElementById('quickHitLabel').textContent = state.mode === 'online'
+        ? (state.raceStarted ? `一鍵直擊${oppName}` : '等待裁判開始鈴')
+        : '雙人同機：點船直擊';
+      document.getElementById('quickHitBtn').disabled = !canQuickHit;
+      document.getElementById('quickHitBtn').classList.toggle('opacity-60', !canQuickHit);
+      document.getElementById('syncModeBtn').textContent = state.mode === 'online' ? '🌐 連線同步' : '👥 雙人同機';
+      document.getElementById('modeSelect').value = state.mode;
+      document.getElementById('drawerRoomLabel').textContent = net.roomCode ? `房號：${net.roomCode}` : '房號：未設定';
+    }
+
+    function getBoatAnchor(team, bobOffset) {
+      if (team === 'blue') return { x: 370, y: 455 + bobOffset };
+      return { x: 910, y: 455 + bobOffset };
+    }
+
+    function getBoatHitbox(team) {
+      const bob = Math.sin(state.elapsed * 2.6 + (team === 'blue' ? 0 : 1.7)) * 7;
+      const anchor = getBoatAnchor(team, bob);
+      return { x: anchor.x, y: anchor.y, rx: 300, ry: 175 };
+    }
+
+    function isPointOnBoat(team, x, y) {
+      const box = getBoatHitbox(team);
+      const dx = (x - box.x) / box.rx;
+      const dy = (y - box.y) / box.ry;
+      return dx * dx + dy * dy <= 1.12;
+    }
+
+    function pickAvailableSize(team) {
+      const t = state.teams[team];
+      if (t[t.selectedSize] > 0) return t.selectedSize;
+      if (t.large > 0) return 'large';
+      if (t.medium > 0) return 'medium';
+      if (t.small > 0) return 'small';
+      return null;
+    }
+
+    function spawnPreviewBalloon(attackerTeam, targetTeam, impactPoint, size) {
+      const attackerBob = Math.sin(state.elapsed * 2.6 + (attackerTeam === 'blue' ? 0 : 1.7)) * 7;
+      const startAnchor = getBoatAnchor(attackerTeam, attackerBob);
+      const targetBox = getBoatHitbox(targetTeam);
+      const spec = BALLOON_SPECS[size] || BALLOON_SPECS.small;
+      const destX = impactPoint ? impactPoint.x : targetBox.x;
+      const destY = impactPoint ? impactPoint.y : targetBox.y - 12;
+      const flightTime = 0.4;
+      const grav = 620 * spec.gravityScale;
+      const startX = startAnchor.x;
+      const startY = startAnchor.y - 25;
+
+      state.balloons.push({
+        team: attackerTeam,
+        targetTeam,
+        size,
+        x: startX,
+        y: startY,
+        vx: (destX - startX) / flightTime,
+        vy: (destY - startY - 0.5 * grav * flightTime * flightTime) / flightTime,
+        destX,
+        destY,
+        age: 0,
+        flightTime,
+        radius: spec.radius,
+        points: spec.points,
+        gravityScale: spec.gravityScale,
+        rotation: 0,
+        vRot: (attackerTeam === 'blue' ? 1 : -1) * 5,
+        trail: [],
+        visualOnly: true
+      });
+      sound.playThrow(size);
+    }
+
+    function launchDirectHitBalloon(attackerTeam, targetTeam, impactPoint = null, forcedSize = null, fromRemote = false, excludePeerId = null) {
+      const t = state.teams[attackerTeam];
+      const size = forcedSize || pickAvailableSize(attackerTeam);
+      if (!size || t[size] <= 0) {
+        if (!fromRemote) {
+          showToast(`${attackerTeam === 'blue' ? '藍龍隊' : '綠龍隊'}沒有${BALLOON_SPECS[size || 'small'].label}了！`);
+        }
+        return false;
+      }
+
+      if (state.mode === 'online' && net.role === 'guest' && !fromRemote) {
+        const targetBox = getBoatHitbox(targetTeam);
+        const destX = impactPoint ? impactPoint.x : targetBox.x;
+        const destY = impactPoint ? impactPoint.y : targetBox.y - 12;
+        spawnPreviewBalloon(attackerTeam, targetTeam, { x: destX, y: destY }, size);
+        broadcastNet({
+          type: 'launch',
+          attackerTeam,
+          targetTeam,
+          impactPoint: { x: destX, y: destY },
+          size
+        });
+        return true;
+      }
+
+      t[size] -= 1;
+      t.thrown += 1;
+
+      const attackerBob = Math.sin(state.elapsed * 2.6 + (attackerTeam === 'blue' ? 0 : 1.7)) * 7;
+      const startAnchor = getBoatAnchor(attackerTeam, attackerBob);
+      const targetBox = getBoatHitbox(targetTeam);
+      const spec = BALLOON_SPECS[size];
+
+      const destX = impactPoint
+        ? Math.max(targetBox.x - targetBox.rx * 0.65, Math.min(targetBox.x + targetBox.rx * 0.65, impactPoint.x))
+        : targetBox.x + (Math.random() - 0.5) * 140;
+      const destY = impactPoint
+        ? Math.max(targetBox.y - 55, Math.min(targetBox.y + 35, impactPoint.y))
+        : targetBox.y - 12 + (Math.random() - 0.5) * 32;
+
+      const flightTime = 0.4;
+      const grav = 620 * spec.gravityScale;
+      const startX = startAnchor.x;
+      const startY = startAnchor.y - 25;
+      const vx = (destX - startX) / flightTime;
+      const vy = (destY - startY - 0.5 * grav * flightTime * flightTime) / flightTime;
+
+      state.balloons.push({
+        team: attackerTeam,
+        targetTeam,
+        size,
+        x: startX,
+        y: startY,
+        vx,
+        vy,
+        destX,
+        destY,
+        age: 0,
+        flightTime,
+        radius: spec.radius,
+        points: spec.points,
+        gravityScale: spec.gravityScale,
+        rotation: 0,
+        vRot: (attackerTeam === 'blue' ? 1 : -1) * 5,
+        trail: [],
+        visualOnly: false,
+        senderId: excludePeerId || null
+      });
+
+      if (state.mode === 'online' && net.role === 'host') {
+        broadcastNet({
+          type: 'launch_anim',
+          attackerTeam,
+          targetTeam,
+          impactPoint: { x: destX, y: destY },
+          size
+        }, excludePeerId);
+        broadcastNet(buildFullSyncPayload());
+      }
+
+      sound.playThrow(size);
+      syncHUD();
+      return true;
+    }
+
+    // --- Dynamic Math Quiz Modal ---
+    function openQuiz(team, tier) {
+      if (isOnlineLocked() || state.gameOver || state.quizOpen) return;
+      if (state.mode !== 'pvp' && team !== state.playerTeam) {
+        showToast('只能為自己的隊伍答題喔！');
+        return;
+      }
+      const item = generateMathQuestion(tier);
+
+      state.quizOpen = true;
+      state.currentQuiz = { team, tier, item, answered: false };
+
+      const modal = document.getElementById('quizModal');
+      const card = document.getElementById('quizCard');
+      const teamBadge = document.getElementById('quizTeamBadge');
+      const rewardBadge = document.getElementById('quizRewardBadge');
+      const sourceBadge = document.getElementById('quizSourceBadge');
+
+      teamBadge.textContent = team === 'blue' ? '藍龍隊' : '綠龍隊';
+      teamBadge.className = `px-2.5 py-1 rounded-full text-xs font-black text-white ${team === 'blue' ? 'bg-blue-600' : 'bg-emerald-600'}`;
+      rewardBadge.textContent = tier === 'large' ? '挑戰大水球 (+200分)' : '挑戰中水球 (+80分)';
+      rewardBadge.className = `px-2.5 py-1 rounded-full text-xs font-black text-slate-950 ${tier === 'large' ? 'bg-amber-400' : 'bg-cyan-300'}`;
+      sourceBadge.textContent = item.source;
+
+      document.getElementById('quizCategory').textContent = item.category;
+      document.getElementById('quizQuestion').textContent = item.q;
+      const _figBox = document.getElementById('quizFigure');
+      if (_figBox) {
+        if (item.figKey && SVG_FIGS[item.figKey]) {
+          _figBox.innerHTML = SVG_FIGS[item.figKey];
+          _figBox.classList.remove('hidden');
+        } else {
+          _figBox.innerHTML = '';
+          _figBox.classList.add('hidden');
+        }
+      }
+
+      const optionsBox = document.getElementById('quizOptions');
+      optionsBox.innerHTML = '';
+      item.options.forEach((opt, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn-3d text-center px-3.5 py-3 rounded-2xl bg-slate-100 hover:bg-sky-100 border-2 border-slate-300 text-slate-900 font-black text-base sm:text-lg transition flex items-center justify-center';
+        btn.textContent = `${String.fromCharCode(65 + idx)}. ${opt}`;
+
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          handleQuizAnswer(idx, btn);
+        });
+        optionsBox.appendChild(btn);
+      });
+
+      const fb = document.getElementById('quizFeedback');
+      fb.classList.add('hidden');
+      fb.innerHTML = '';
+      document.getElementById('quizCloseBtn').classList.add('hidden');
+      document.getElementById('quizCancelBtn').classList.remove('hidden');
+      if (card) card.scrollTop = 0;
+      modal.classList.remove('hidden');
+    }
+
+    function handleQuizAnswer(selectedIdx, btnEl) {
+      if (!state.currentQuiz || state.currentQuiz.answered) return;
+      state.currentQuiz.answered = true;
+      const { team, tier, item } = state.currentQuiz;
+      const isCorrect = selectedIdx === item.answer;
+
+      document.querySelectorAll('#quizOptions button').forEach((b, i) => {
+        b.disabled = true;
+        if (i === item.answer) {
+          b.classList.remove('bg-slate-100', 'text-slate-900', 'border-slate-300');
+          b.classList.add('bg-emerald-600', 'text-white', 'border-emerald-300');
+        } else if (b === btnEl && !isCorrect) {
+          b.classList.remove('bg-slate-100', 'text-slate-900', 'border-slate-300');
+          b.classList.add('bg-rose-600', 'text-white', 'border-rose-300');
+        }
+      });
+
+      const fb = document.getElementById('quizFeedback');
+      fb.classList.remove('hidden');
+
+      if (isCorrect) {
+        sound.playCorrect();
+        if (state.mode === 'online' && net.role === 'guest') {
+          broadcastNet({ type: 'quiz_reward', team, tier });
+        } else {
+          state.teams[team][tier] += 1;
+          state.teams[team].selectedSize = tier;
+          state.localCorrect = (state.localCorrect || 0) + 1;
+          if (state.mode === 'online' && net.role === 'host' && net.peer && net.players.has(net.peer.id)) {
+            net.players.get(net.peer.id).correct = (net.players.get(net.peer.id).correct || 0) + 1;
+          }
+          if (state.mode === 'online' && net.role === 'host') {
+            broadcastNet(buildFullSyncPayload());
+          }
+        }
+        fb.className = 'rounded-2xl p-3 text-xs sm:text-sm mb-3 border bg-emerald-950/80 border-emerald-400/60 text-emerald-100';
+        fb.innerHTML = `<strong>答對了！</strong> 獲得 <strong>${tier === 'large' ? '大水球 (200分)' : '中水球 (80分)'}</strong> 1 顆！<br><span class="text-emerald-200/80">${item.explain}</span>`;
+        showToast(`${team === 'blue' ? '藍龍隊' : '綠龍隊'}答對數學題，獲得${tier === 'large' ? '大水球' : '中水球'}！`);
+      } else {
+        sound.playWrong();
+        fb.className = 'rounded-2xl p-3 text-xs sm:text-sm mb-3 border bg-rose-950/80 border-rose-400/60 text-rose-100';
+        fb.innerHTML = `<strong>可惜答錯了！</strong> 正確答案是 <strong>${String.fromCharCode(65 + item.answer)} (${item.options[item.answer]})</strong>。<br><span class="text-rose-200/80">${item.explain}</span>`;
+      }
+
+      document.getElementById('quizCancelBtn').classList.add('hidden');
+      document.getElementById('quizCloseBtn').classList.remove('hidden');
+      syncHUD();
+    }
+
+    function closeQuiz() {
+      state.quizOpen = false;
+      state.currentQuiz = null;
+      const modal = document.getElementById('quizModal');
+      const card = document.getElementById('quizCard');
+      const optionsBox = document.getElementById('quizOptions');
+      const fb = document.getElementById('quizFeedback');
+
+      if (document.activeElement && modal.contains(document.activeElement)) {
+        try { document.activeElement.blur(); } catch (_) {}
+      }
+      if (optionsBox) optionsBox.innerHTML = '';
+      if (fb) {
+        fb.classList.add('hidden');
+        fb.innerHTML = '';
+      }
+      if (card) card.scrollTop = 0;
+      modal.classList.add('hidden');
+      modal.style.display = 'none';
+      requestAnimationFrame(() => {
+        if (!state.quizOpen) {
+          modal.style.display = '';
+          modal.classList.add('hidden');
+        }
+      });
+      syncHUD();
+    }
+
+    function spawnSplash(x, y, color, count = 18, hitBoat = false) {
+      for (let i = 0; i < count; i++) {
+        const angle = -Math.PI * Math.random();
+        const speed = (hitBoat ? 120 : 80) + Math.random() * (hitBoat ? 260 : 180);
+        state.particles.push({
+          x, y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 60,
+          r: 2.5 + Math.random() * (hitBoat ? 6 : 4),
+          color: i % 3 === 0 ? '#ffffff' : color,
+          life: 0.55 + Math.random() * 0.45,
+          maxLife: 1.0
+        });
+      }
+      state.ripples.push({ x, y, r: 8, maxR: hitBoat ? 82 : 52, alpha: 0.9 });
+    }
+
+    function spawnPopup(x, y, text, color) {
+      state.popups.push({ x, y, text, color, life: 1.25, maxLife: 1.25 });
+    }
+
+    function update(dt) {
+      state.elapsed += dt;
+
+      const isAuthority = state.mode !== 'online' || net.role === 'host';
+      if (state.started && state.raceStarted && !state.paused && !state.gameOver && !state.quizOpen && isAuthority) {
+        state.timeLeft -= dt;
+        if (state.timeLeft <= 0) {
+          state.timeLeft = 0;
+          syncHUD();
+          finishGame();
+          return;
+        }
+
+        state.restockTimer -= dt;
+        if (state.restockTimer <= 0) {
+          state.restockTimer = RESTOCK_INTERVAL;
+          state.teams.blue.small += RESTOCK_AMOUNT;
+          state.teams.green.small += RESTOCK_AMOUNT;
+          sound.playRestock();
+          showToast('⏰ 20秒補給到！藍龍隊＆綠龍隊各 +10 顆小水球！', 3200);
+          spawnPopup(370, 360, '+10 小球', '#38bdf8');
+          spawnPopup(910, 360, '+10 小球', '#34d399');
+          if (state.mode === 'online' && net.role === 'host') {
+            broadcastNet(buildFullSyncPayload());
+          }
+        }
+
+        if (state.mode === 'online' && net.role === 'host') {
+          net.syncAcc += dt;
+          if (net.syncAcc >= 1.0) {
+            net.syncAcc = 0;
+            broadcastNet(buildFullSyncPayload());
+          }
+        }
+      }
+
+      for (let i = state.balloons.length - 1; i >= 0; i--) {
+        const b = state.balloons[i];
+        b.trail.push({ x: b.x, y: b.y, r: b.radius * 0.45 });
+        if (b.trail.length > 8) b.trail.shift();
+
+        b.age += dt;
+        b.vy += 620 * b.gravityScale * dt;
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+        b.rotation += b.vRot * dt;
+
+        if (b.age >= b.flightTime) {
+          const hitX = b.destX;
+          const hitY = b.destY;
+          const spec = BALLOON_SPECS[b.size];
+          spawnSplash(hitX, hitY, spec.color, b.size === 'large' ? 34 : 22, true);
+          sound.playSplash(true, b.size);
+
+          if (!b.visualOnly && isAuthority) {
+            const attacker = state.teams[b.team];
+            attacker.score += b.points;
+            attacker.hits += 1;
+            if (b.senderId && net.players.has(b.senderId)) {
+              net.players.get(b.senderId).score = (net.players.get(b.senderId).score || 0) + b.points;
+            } else if (!b.senderId) {
+              state.localScore = (state.localScore || 0) + b.points;
+              if (state.mode === 'online' && net.role === 'host' && net.peer && net.players.has(net.peer.id)) {
+                net.players.get(net.peer.id).score = (net.players.get(net.peer.id).score || 0) + b.points;
+              }
+            }
+            spawnPopup(hitX, hitY - 28, `+${b.points}`, spec.highlight);
+            syncHUD();
+            if (state.mode === 'online' && net.role === 'host') {
+              broadcastNet(buildFullSyncPayload());
+            }
+          }
+          state.balloons.splice(i, 1);
+        }
+      }
+
+      if (state.touchPulse) {
+        state.touchPulse.life -= dt * 2.8;
+        if (state.touchPulse.life <= 0) state.touchPulse = null;
+      }
+
+      for (let i = state.particles.length - 1; i >= 0; i--) {
+        const p = state.particles[i];
+        p.vy += 420 * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.life -= dt;
+        if (p.life <= 0) state.particles.splice(i, 1);
+      }
+
+      for (let i = state.ripples.length - 1; i >= 0; i--) {
+        const r = state.ripples[i];
+        r.r += 78 * dt;
+        r.alpha -= 1.2 * dt;
+        if (r.alpha <= 0 || r.r >= r.maxR) state.ripples.splice(i, 1);
+      }
+
+      for (let i = state.popups.length - 1; i >= 0; i--) {
+        const pop = state.popups[i];
+        pop.y -= 44 * dt;
+        pop.life -= dt;
+        if (pop.life <= 0) state.popups.splice(i, 1);
+      }
+
+      syncHUD();
+    }
+
+    function finishGame(winnerTeam = null) {
+      if (state.gameOver) return;
+      state.gameOver = true;
+      sound.playFanfare();
+
+      const b = state.teams.blue;
+      const g = state.teams.green;
+      const titleEl = document.getElementById('winnerTitle');
+      const subEl = document.getElementById('winnerSubtitle');
+
+      if (!winnerTeam && b.score === g.score) {
+        titleEl.textContent = '🤝 8 分鐘時間到・平手！';
+        titleEl.className = 'text-xl sm:text-3xl font-black text-amber-300 mb-1';
+        subEl.textContent = `藍龍隊 ${b.score} 分 vs 綠龍隊 ${g.score} 分`;
+      } else {
+        const winner = winnerTeam || (b.score > g.score ? 'blue' : 'green');
+        if (winner === 'blue') {
+          titleEl.textContent = '🔵 藍龍隊時間到獲勝！';
+          titleEl.className = 'text-xl sm:text-3xl font-black text-sky-300 mb-1';
+          subEl.textContent = `藍龍隊 ${b.score} 分 vs 綠龍隊 ${g.score} 分`;
+        } else {
+          titleEl.textContent = '🟢 綠龍隊時間到獲勝！';
+          titleEl.className = 'text-xl sm:text-3xl font-black text-emerald-300 mb-1';
+          subEl.textContent = `綠龍隊 ${g.score} 分 vs 藍龍隊 ${b.score} 分`;
+        }
+      }
+
+      const bAcc = b.thrown ? Math.round((b.hits / b.thrown) * 100) : 0;
+      const gAcc = g.thrown ? Math.round((g.hits / g.thrown) * 100) : 0;
+
+      document.getElementById('endBlueScore').textContent = `${b.score} 分`;
+      document.getElementById('endBlueStats').textContent = `投擲 ${b.thrown} 顆・命中 ${b.hits} (${bAcc}%)`;
+      document.getElementById('endGreenScore').textContent = `${g.score} 分`;
+      document.getElementById('endGreenStats').textContent = `投擲 ${g.thrown} 顆・命中 ${g.hits} (${gAcc}%)`;
+      renderRankingTable();
+      document.getElementById('gameOverModal').classList.remove('hidden');
+      syncBellUI();
+
+      if (state.mode === 'online' && net.role === 'host') {
+        broadcastNet(buildFullSyncPayload());
+      }
+    }
+
+    function drawBackground() {
+      const sky = ctx.createLinearGradient(0, 0, 0, 340);
+      sky.addColorStop(0, '#5ec2f5');
+      sky.addColorStop(0.65, '#bae6fd');
+      sky.addColorStop(1, '#e0f2fe');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, LOGICAL_W, 350);
+
+      const drawCloud = (cx, cy, scale) => {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale(scale, scale);
+        ctx.fillStyle = 'rgba(255,255,255,0.92)';
+        ctx.beginPath();
+        ctx.arc(0, 0, 34, 0, Math.PI * 2);
+        ctx.arc(32, -8, 40, 0, Math.PI * 2);
+        ctx.arc(68, 2, 32, 0, Math.PI * 2);
+        ctx.arc(-30, 8, 26, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      };
+      drawCloud(160 + Math.sin(state.elapsed * 0.12) * 18, 92, 0.95);
+      drawCloud(560 + Math.cos(state.elapsed * 0.09) * 16, 72, 1.15);
+      drawCloud(1020 + Math.sin(state.elapsed * 0.11) * 20, 96, 1.0);
+
+      ctx.fillStyle = '#6aa39d';
+      ctx.beginPath();
+      ctx.moveTo(0, 300);
+      ctx.lineTo(180, 200);
+      ctx.lineTo(390, 275);
+      ctx.lineTo(640, 195);
+      ctx.lineTo(890, 270);
+      ctx.lineTo(1120, 210);
+      ctx.lineTo(1280, 265);
+      ctx.lineTo(1280, 340);
+      ctx.lineTo(0, 340);
+      ctx.closePath();
+      ctx.fill();
+
+      const river = ctx.createLinearGradient(0, 300, 0, LOGICAL_H);
+      river.addColorStop(0, '#7dd3fc');
+      river.addColorStop(0.35, '#38bdf8');
+      river.addColorStop(1, '#0284c7');
+      ctx.fillStyle = river;
+      ctx.fillRect(0, 300, LOGICAL_W, LOGICAL_H - 300);
+
+      ctx.fillStyle = '#4ade80';
+      ctx.beginPath();
+      ctx.moveTo(0, 290);
+      ctx.quadraticCurveTo(180, 285, 320, 335);
+      ctx.lineTo(0, 360);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(LOGICAL_W, 290);
+      ctx.quadraticCurveTo(LOGICAL_W - 180, 285, LOGICAL_W - 320, 335);
+      ctx.lineTo(LOGICAL_W, 360);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+      ctx.lineWidth = 2.5;
+      for (let i = 0; i < 16; i++) {
+        const wx = ((i * 115 + state.elapsed * 26) % (LOGICAL_W + 120)) - 60;
+        const wy = 365 + (i % 5) * 62;
+        ctx.beginPath();
+        ctx.moveTo(wx, wy);
+        ctx.quadraticCurveTo(wx + 24, wy - 5, wx + 48, wy);
+        ctx.stroke();
+      }
+    }
+
+    function drawDragonBoat(team) {
+      const isBlue = team === 'blue';
+      const bob = Math.sin(state.elapsed * 2.6 + (isBlue ? 0 : 1.7)) * 7;
+      const anchor = getBoatAnchor(team, bob);
+
+      ctx.save();
+      ctx.translate(anchor.x, anchor.y);
+
+      ctx.fillStyle = 'rgba(255,255,255,0.65)';
+      ctx.beginPath();
+      ctx.ellipse(0, 52, 215, 16, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const hullGrad = ctx.createLinearGradient(0, -10, 0, 62);
+      if (isBlue) {
+        hullGrad.addColorStop(0, '#3b82f6');
+        hullGrad.addColorStop(1, '#1d4ed8');
+      } else {
+        hullGrad.addColorStop(0, '#22c55e');
+        hullGrad.addColorStop(1, '#15803d');
+      }
+      ctx.fillStyle = hullGrad;
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(-205, -20);
+      ctx.quadraticCurveTo(0, 74, 205, -20);
+      ctx.quadraticCurveTo(0, 34, -205, -20);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      for (let i = -3; i <= 3; i++) {
+        const px = i * 44;
+        const py = -14 - Math.abs(Math.sin(state.elapsed * 4 + i)) * 8;
+        ctx.fillStyle = isBlue ? '#60a5fa' : '#4ade80';
+        ctx.beginPath();
+        ctx.roundRect(px - 14, py - 8, 28, 30, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#fed7aa';
+        ctx.beginPath();
+        ctx.arc(px, py - 18, 12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      const headX = isBlue ? -215 : 215;
+      const dir = isBlue ? -1 : 1;
+      ctx.save();
+      ctx.translate(headX, -22);
+      ctx.scale(dir, 1);
+      ctx.fillStyle = isBlue ? '#2563eb' : '#16a34a';
+      ctx.beginPath();
+      ctx.moveTo(-36, 12);
+      ctx.quadraticCurveTo(-18, -42, 24, -34);
+      ctx.lineTo(36, 14);
+      ctx.lineTo(6, 26);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.fillStyle = 'rgba(15,23,42,0.82)';
+      ctx.beginPath();
+      ctx.roundRect(-72, 22, 144, 28, 11);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 14px "Noto Sans TC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(isBlue ? '藍龍隊 BLUE' : '綠龍隊 GREEN', 0, 41);
+
+      const isOpponent = state.mode === 'online' && team !== state.playerTeam;
+      if (state.started && state.raceStarted && !state.gameOver && !state.paused && !state.quizOpen && (state.hoverTarget === team || isOpponent)) {
+        const pulse = 0.65 + Math.sin(state.elapsed * 6) * 0.3;
+        ctx.strokeStyle = state.hoverTarget === team ? '#fef08a' : `rgba(254, 240, 138, ${pulse})`;
+        ctx.lineWidth = state.hoverTarget === team ? 5 : 3.5;
+        ctx.setLineDash([12, 8]);
+        ctx.beginPath();
+        ctx.ellipse(0, 5, 248, 102, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      ctx.restore();
+    }
+
+    function drawBalloonShape(x, y, radius, size, rotation) {
+      const spec = BALLOON_SPECS[size] || BALLOON_SPECS.small;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rotation);
+
+      const grad = ctx.createRadialGradient(-radius * 0.3, -radius * 0.35, radius * 0.1, 0, 0, radius);
+      grad.addColorStop(0, spec.highlight);
+      grad.addColorStop(0.45, spec.color);
+      grad.addColorStop(1, '#0f172a');
+
+      ctx.fillStyle = grad;
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, radius * 0.95, radius * 1.12, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      if (size !== 'small') {
+        ctx.fillStyle = '#0f172a';
+        ctx.font = `900 ${size === 'large' ? 12 : 10}px "Noto Sans TC", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(size === 'large' ? '200' : '80', 0, 0);
+      }
+      ctx.restore();
+    }
+
+    function drawWaitingBellBanner() {
+      if (!state.started || state.raceStarted || state.gameOver) return;
+      ctx.save();
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.42)';
+      ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+      const boxW = 540;
+      const boxH = 132;
+      const x = (LOGICAL_W - boxW) / 2;
+      const y = 185;
+
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.roundRect(x, y, boxW, boxH, 24);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#fde047';
+      ctx.font = '900 32px "Noto Sans TC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('🔔 等待裁判開始鈴', LOGICAL_W / 2, y + 54);
+
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = '700 18px "Noto Sans TC", sans-serif';
+      ctx.fillText('請按上方時間旁的「裁判開始鈴」正式倒數與開賽', LOGICAL_W / 2, y + 96);
+      ctx.restore();
+    }
+
+    function render() {
+      drawBackground();
+      for (const r of state.ripples) {
+        ctx.strokeStyle = `rgba(255,255,255,${Math.max(0, r.alpha)})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.ellipse(r.x, r.y, r.r, r.r * 0.35, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      drawDragonBoat('blue');
+      drawDragonBoat('green');
+
+      if (state.touchPulse) {
+        const tp = state.touchPulse;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, tp.life);
+        ctx.strokeStyle = tp.color;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(tp.x, tp.y, (1 - tp.life) * 56 + 14, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      for (const b of state.balloons) {
+        const spec = BALLOON_SPECS[b.size];
+        for (let i = 0; i < b.trail.length; i++) {
+          const tr = b.trail[i];
+          ctx.fillStyle = spec.color;
+          ctx.globalAlpha = ((i + 1) / b.trail.length) * 0.38;
+          ctx.beginPath();
+          ctx.arc(tr.x, tr.y, tr.r * 0.65, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+        drawBalloonShape(b.x, b.y, b.radius, b.size, b.rotation);
+      }
+
+      for (const p of state.particles) {
+        ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      for (const pop of state.popups) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, pop.life / pop.maxLife);
+        ctx.font = '900 30px "Noto Sans TC", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = '#0f172a';
+        ctx.strokeText(pop.text, pop.x, pop.y);
+        ctx.fillStyle = pop.color;
+        ctx.fillText(pop.text, pop.x, pop.y);
+        ctx.restore();
+      }
+
+      drawWaitingBellBanner();
+    }
+
+    function onPointerMove(e) {
+      if (!state.started || !state.raceStarted || state.gameOver || state.paused || state.quizOpen) {
+        state.hoverTarget = null;
+        return;
+      }
+      const pt = clientToLogical(e.clientX, e.clientY);
+      if (state.mode === 'online') {
+        const opp = state.playerTeam === 'blue' ? 'green' : 'blue';
+        state.hoverTarget = isPointOnBoat(opp, pt.x, pt.y) ? opp : null;
+      } else {
+        if (isPointOnBoat('green', pt.x, pt.y)) state.hoverTarget = 'green';
+        else if (isPointOnBoat('blue', pt.x, pt.y)) state.hoverTarget = 'blue';
+        else state.hoverTarget = null;
+      }
+      canvas.style.cursor = state.hoverTarget ? 'pointer' : 'default';
+    }
+
+    function onPointerDown(e) {
+      if (isOnlineLocked()) return;
+      if (e.pointerType !== 'mouse' && !e.isPrimary) return;
+      if (!state.started || state.gameOver || state.paused || state.quizOpen) return;
+      if (!state.raceStarted) {
+        showToast('🔔 尚未鳴鈴！請先由裁判按上方「裁判開始鈴」', 2000);
+        return;
+      }
+      sound.ensureCtx();
+      const pt = clientToLogical(e.clientX, e.clientY);
+      state.touchPulse = { x: pt.x, y: pt.y, life: 1, color: '#fef08a' };
+
+      if (state.mode === 'online') {
+        const opp = state.playerTeam === 'blue' ? 'green' : 'blue';
+        const oppName = opp === 'green' ? '綠龍隊' : '藍龍隊';
+        if (isPointOnBoat(opp, pt.x, pt.y)) {
+          launchDirectHitBalloon(state.playerTeam, opp, pt);
+        } else {
+          showToast(`請直接點擊對面的「${oppName}」船隻或按下方一鍵直擊！`, 1700);
+        }
+        return;
+      }
+
+      if (isPointOnBoat('green', pt.x, pt.y)) launchDirectHitBalloon('blue', 'green', pt);
+      else if (isPointOnBoat('blue', pt.x, pt.y)) launchDirectHitBalloon('green', 'blue', pt);
+      else showToast('點擊對面的龍舟即可直接命中！', 1600);
+    }
+
+    canvas.addEventListener('pointermove', onPointerMove);
+    canvas.addEventListener('pointerdown', onPointerDown);
+
+    document.getElementById('refereeBellBtn').addEventListener('click', () => {
+      ringRefereeBell(false);
+    });
+
+    document.getElementById('quickHitBtn').addEventListener('click', () => {
+      if (isOnlineLocked() || !state.started || !state.raceStarted || state.gameOver || state.paused || state.quizOpen || state.mode !== 'online') return;
+      sound.ensureCtx();
+      const opp = state.playerTeam === 'blue' ? 'green' : 'blue';
+      const box = getBoatHitbox(opp);
+      state.touchPulse = { x: box.x, y: box.y, life: 1, color: '#fef08a' };
+      launchDirectHitBalloon(state.playerTeam, opp, { x: box.x, y: box.y });
+    });
+
+    function switchGameMode(nextMode) {
+      const mode = nextMode === 'pvp' ? 'pvp' : 'online';
+      selectedStartMode = mode;
+      document.getElementById('modeSelect').value = mode;
+      document.querySelectorAll('.start-mode-btn').forEach(b => {
+        const active = b.dataset.startMode === selectedStartMode;
+        b.className = active
+          ? 'start-mode-btn px-3 py-1.5 rounded-xl text-xs font-black bg-emerald-400 text-slate-950'
+          : 'start-mode-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-700 text-slate-200';
+      });
+      if (mode === 'online') {
+        cleanupNet();
+        hideRoomLock();
+        state.mode = 'online';
+        state.started = false;
+        state.raceStarted = false;
+        document.getElementById('startModal').classList.remove('hidden');
+        updateNetBadge('請輸入房號', 'text-amber-300 border-amber-400/50');
+        showToast('請輸入房間號碼以進入同步房間');
+        syncHUD();
+      } else {
+        cleanupNet();
+        hideRoomLock();
+        state.mode = 'pvp';
+        resetGameLocal(true);
+        updateNetBadge('雙人同機', 'text-sky-300 border-sky-400/40');
+        showToast('已切換為雙人同機對決，請按「裁判開始鈴」開賽');
+      }
+    }
+
+    document.getElementById('syncModeBtn').addEventListener('click', () => {
+      switchGameMode(state.mode === 'online' ? 'pvp' : 'online');
+    });
+
+    document.getElementById('modeSelect').addEventListener('change', (e) => {
+      switchGameMode(e.target.value);
+    });
+
+    document.getElementById('drawerToggleBtn').addEventListener('click', (e) => {
+      const drawer = document.getElementById('mobileDrawer');
+      const isHidden = drawer.classList.toggle('hidden');
+      e.currentTarget.setAttribute('aria-expanded', String(!isHidden));
+      resizeCanvas();
+    });
+
+    document.getElementById('soundBtn').addEventListener('click', () => {
+      sound.muted = !sound.muted;
+      document.getElementById('soundBtn').textContent = sound.muted ? '🔇' : '🔊';
+    });
+
+    document.getElementById('exportHtmlBtn').addEventListener('click', () => {
+      const html = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+      const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'Come_on_battle_math_quiz.html';
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('已匯出 Come_on_battle_math_quiz.html');
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (isOnlineLocked()) return;
+      if (state.quizOpen) {
+        if (e.key === 'Escape') closeQuiz();
+        return;
+      }
+      if (e.key === '1') state.teams[state.playerTeam].selectedSize = 'small';
+      if (e.key === '2') state.teams[state.playerTeam].selectedSize = 'medium';
+      if (e.key === '3') state.teams[state.playerTeam].selectedSize = 'large';
+      if (e.key === ' ') {
+        e.preventDefault();
+        if (!state.raceStarted) {
+          showToast('🔔 請先按「裁判開始鈴」再投擲水球！', 1800);
+          return;
+        }
+        const opp = state.playerTeam === 'blue' ? 'green' : 'blue';
+        launchDirectHitBalloon(state.playerTeam, opp);
+      }
+      syncHUD();
+    });
+
+    document.querySelectorAll('.size-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const team = btn.dataset.team;
+        const size = btn.dataset.size;
+        state.teams[team].selectedSize = size;
+        syncHUD();
+      });
+    });
+
+    document.getElementById('blueQuizMed').addEventListener('click', () => openQuiz('blue', 'medium'));
+    document.getElementById('blueQuizLarge').addEventListener('click', () => openQuiz('blue', 'large'));
+    document.getElementById('greenQuizMed').addEventListener('click', () => openQuiz('green', 'medium'));
+    document.getElementById('greenQuizLarge').addEventListener('click', () => openQuiz('green', 'large'));
+
+    ['quizCancelBtn', 'quizCloseBtn'].forEach(id => {
+      document.getElementById(id).addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        closeQuiz();
+      });
+    });
+
+    document.getElementById('pauseBtn').addEventListener('click', () => {
+      if (isOnlineLocked() || state.gameOver || !state.raceStarted) return;
+      if (state.mode === 'online' && net.role === 'guest') {
+        broadcastNet({ type: 'pause', paused: !state.paused });
+        return;
+      }
+      state.paused = !state.paused;
+      document.getElementById('pauseBtn').textContent = state.paused ? '繼續' : '暫停';
+      if (state.mode === 'online' && net.role === 'host') {
+        broadcastNet(buildFullSyncPayload());
+      }
+    });
+
+    function resetGameLocal(keepStarted = true) {
+      const prevSid = state.studentId;
+      const prevName = state.playerName;
+      const prevTeam = state.playerTeam;
+      const prevMode = state.mode;
+      state = createInitialState(prevMode);
+      state.studentId = prevSid;
+      state.playerName = prevName;
+      state.playerTeam = prevTeam;
+      for (const p of net.players.values()) {
+        p.score = 0;
+        p.correct = 0;
+      }
+      state.started = keepStarted;
+      state.raceStarted = false;
+      state.paused = false;
+      state.gameOver = false;
+      closeQuiz();
+      document.getElementById('pauseBtn').textContent = '暫停';
+      document.getElementById('gameOverModal').classList.add('hidden');
+      syncHUD();
+    }
+
+    function restartGame() {
+      if (isOnlineLocked()) return;
+      if (state.mode === 'online' && net.role === 'guest') {
+        broadcastNet({ type: 'restart' });
+        return;
+      }
+      resetGameLocal(true);
+      if (state.mode === 'online' && net.role === 'host') {
+        broadcastNet(buildFullSyncPayload());
+      }
+      showToast('已重新開局，請按「裁判開始鈴」開賽');
+    }
+
+    document.getElementById('restartBtn').addEventListener('click', restartGame);
+    document.getElementById('playAgainBtn').addEventListener('click', restartGame);
+
+    document.querySelectorAll('.start-mode-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        selectedStartMode = btn.dataset.startMode;
+        document.querySelectorAll('.start-mode-btn').forEach(b => {
+          const active = b.dataset.startMode === selectedStartMode;
+          b.className = active
+            ? 'start-mode-btn px-3 py-1.5 rounded-xl text-xs font-black bg-emerald-400 text-slate-950'
+            : 'start-mode-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-700 text-slate-200';
+        });
+      });
+    });
+
+    document.querySelectorAll('.pick-team-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        selectedStartTeam = btn.dataset.pickTeam;
+        document.querySelectorAll('.pick-team-btn').forEach(b => {
+          const active = b.dataset.pickTeam === selectedStartTeam;
+          b.classList.toggle('ring-2', active);
+          b.classList.toggle('ring-blue-300', active && selectedStartTeam === 'blue');
+          b.classList.toggle('ring-emerald-300', active && selectedStartTeam === 'green');
+          b.classList.toggle('border-blue-400', active && selectedStartTeam === 'blue');
+          b.classList.toggle('border-emerald-400', active && selectedStartTeam === 'green');
+          b.classList.toggle('opacity-60', !active);
+        });
+      });
+    });
+
+    function startGame() {
+      sound.ensureCtx();
+      const sidEl = document.getElementById('studentIdInput');
+      const nameEl = document.getElementById('playerNameInput');
+      const roomEl = document.getElementById('roomCodeInput');
+      state.studentId = (sidEl?.value || '').trim();
+      if (!state.studentId) {
+        showToast('⚠️ 請先輸入學號！', 2400);
+        sidEl?.focus();
+        return;
+      }
+      state.playerName = (nameEl?.value || '').trim() || '玩家 1';
+      state.playerTeam = selectedStartTeam;
+      state.mode = selectedStartMode;
+
+      if (state.mode === 'online') {
+        const normRoom = normalizeRoomCode(roomEl?.value || '');
+        if (!normRoom) {
+          showToast('⚠️ 連線房間模式必須輸入房間號碼！', 2600);
+          roomEl?.focus();
+          return;
+        }
+        state.started = false;
+        document.getElementById('startModal').classList.add('hidden');
+        resizeCanvas();
+        connectToRoom(normRoom, 0);
+      } else {
+        cleanupNet();
+        hideRoomLock();
+        state.started = true;
+        document.getElementById('startModal').classList.add('hidden');
+        resizeCanvas();
+        updateNetBadge('雙人同機', 'text-sky-300 border-sky-400/40');
+      }
+      syncHUD();
+    }
+
+    document.getElementById('roomLockRetryBtn').addEventListener('click', () => {
+      if (net.roomCode) connectToRoom(net.roomCode, 0);
+    });
+
+    document.getElementById('roomLockBackBtn').addEventListener('click', () => {
+      cleanupNet();
+      state.started = false;
+      hideRoomLock();
+      document.getElementById('startModal').classList.remove('hidden');
+      updateNetBadge('未連線', 'text-slate-300 border-white/20');
+    });
+
+    document.getElementById('startGameBtn').addEventListener('click', startGame);
+
+    syncHUD();
+
+    let lastTime = performance.now();
+    function gameLoop(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      update(dt);
+      render();
+      requestAnimationFrame(gameLoop);
+    }
+    requestAnimationFrame(gameLoop);
+  </script>
+</body>
+</html>
